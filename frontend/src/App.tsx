@@ -1,21 +1,308 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import './App.css'
+
+const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080/api' : '/api')
+
+type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
+type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
+type Appointment = { id: number; pet: Pet; service: string; scheduledAt: string; status: string; notes: string }
+type MedicalNote = { id: number; pet: Pet; title: string; description: string; recordedAt: string }
+type Vaccination = { id: number; pet: Pet; vaccineName: string; administeredDate: string; dueDate: string; status: string }
+type Tab = 'customers' | 'pets' | 'appointments' | 'care'
+type CareView = 'notes' | 'vaccinations'
+
+type CustomerDraft = Omit<Customer, 'id'>
+type PetDraft = Omit<Pet, 'id' | 'customer'> & { petOwnerId: string }
+type AppointmentDraft = Omit<Appointment, 'id' | 'pet'> & { petId: string }
+type NoteDraft = Omit<MedicalNote, 'id' | 'pet'> & { petId: string }
+type VaccinationDraft = Omit<Vaccination, 'id' | 'pet'> & { petId: string }
+
+const today = () => new Date().toISOString().slice(0, 10)
+const emptyCustomer: CustomerDraft = { firstName: '', lastName: '', email: '', phone: '' }
+const emptyPet: PetDraft = { name: '', species: '', breed: '', dateOfBirth: '', petOwnerId: '' }
+const emptyAppointment: AppointmentDraft = { petId: '', service: '', scheduledAt: '', status: 'SCHEDULED', notes: '' }
+const emptyNote: NoteDraft = { petId: '', title: '', description: '', recordedAt: today() }
+const emptyVaccination: VaccinationDraft = { petId: '', vaccineName: '', administeredDate: '', dueDate: '', status: 'DUE' }
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.message || `Request failed (${response.status})`)
+  }
+  return response.status === 204 ? (undefined as T) : response.json()
+}
+
+function formatDate(value: string, includeTime = false) {
+  if (!value) return 'Not set'
+  const date = new Date(includeTime ? value : `${value}T00:00:00`)
+  return date.toLocaleDateString(undefined, includeTime
+    ? { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }
+    : { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function prettyStatus(value: string) {
+  return value.toLowerCase().replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
+}
 
 function App() {
-  const [status, setStatus] = useState('Checking backend...')
+  const [tab, setTab] = useState<Tab>('customers')
+  const [careView, setCareView] = useState<CareView>('vaccinations')
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [pets, setPets] = useState<Pet[]>([])
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [medicalNotes, setMedicalNotes] = useState<MedicalNote[]>([])
+  const [vaccinations, setVaccinations] = useState<Vaccination[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [search, setSearch] = useState('')
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [customerForm, setCustomerForm] = useState<CustomerDraft>(emptyCustomer)
+  const [petForm, setPetForm] = useState<PetDraft>(emptyPet)
+  const [appointmentForm, setAppointmentForm] = useState<AppointmentDraft>(emptyAppointment)
+  const [noteForm, setNoteForm] = useState<NoteDraft>(emptyNote)
+  const [vaccinationForm, setVaccinationForm] = useState<VaccinationDraft>(emptyVaccination)
 
-  useEffect(() => {
-    fetch('http://localhost:8080/api/health')
-      .then((response) => response.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus('Backend is offline'))
+  const applyData = useCallback((data: [Customer[], Pet[], Appointment[], MedicalNote[], Vaccination[]]) => {
+    setCustomers(data[0]); setPets(data[1]); setAppointments(data[2]); setMedicalNotes(data[3]); setVaccinations(data[4])
   }, [])
 
+  const fetchAll = useCallback(() => Promise.all([
+    request<Customer[]>(`${API}/customers`), request<Pet[]>(`${API}/pets`),
+    request<Appointment[]>(`${API}/appointments`), request<MedicalNote[]>(`${API}/medical-notes`),
+    request<Vaccination[]>(`${API}/vaccinations`),
+  ]), [])
+
+  const loadData = useCallback(async () => {
+    try { setLoading(true); setError(''); applyData(await fetchAll()) }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not load your data') }
+    finally { setLoading(false) }
+  }, [applyData, fetchAll])
+
+  useEffect(() => {
+    fetchAll().then(applyData).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load your data')).finally(() => setLoading(false))
+  }, [applyData, fetchAll])
+
+  function flash(message: string) {
+    setNotice(message)
+    window.setTimeout(() => setNotice(''), 2600)
+  }
+
+  function switchTab(next: Tab) {
+    setTab(next); setShowForm(false); setEditingId(null); setSearch(''); setError('')
+  }
+
+  function openNew() {
+    const firstPet = pets[0]?.id.toString() || ''
+    setEditingId(null); setShowForm(true); setError('')
+    setCustomerForm(emptyCustomer)
+    setPetForm({ ...emptyPet, petOwnerId: customers[0]?.id.toString() || '' })
+    setAppointmentForm({ ...emptyAppointment, petId: firstPet })
+    setNoteForm({ ...emptyNote, recordedAt: today(), petId: firstPet })
+    setVaccinationForm({ ...emptyVaccination, petId: firstPet })
+  }
+
+  function editCustomer(item: Customer) {
+    setEditingId(item.id); setCustomerForm({ firstName: item.firstName, lastName: item.lastName, email: item.email, phone: item.phone }); setShowForm(true)
+  }
+  function editPet(item: Pet) {
+    setEditingId(item.id); setPetForm({ name: item.name, species: item.species, breed: item.breed, dateOfBirth: item.dateOfBirth, petOwnerId: item.customer.id.toString() }); setShowForm(true)
+  }
+  function editAppointment(item: Appointment) {
+    setEditingId(item.id); setAppointmentForm({ petId: item.pet.id.toString(), service: item.service, scheduledAt: item.scheduledAt.slice(0, 16), status: item.status, notes: item.notes || '' }); setShowForm(true)
+  }
+  function editNote(item: MedicalNote) {
+    setEditingId(item.id); setNoteForm({ petId: item.pet.id.toString(), title: item.title, description: item.description, recordedAt: item.recordedAt }); setShowForm(true)
+  }
+  function editVaccination(item: Vaccination) {
+    setEditingId(item.id); setVaccinationForm({ petId: item.pet.id.toString(), vaccineName: item.vaccineName, administeredDate: item.administeredDate || '', dueDate: item.dueDate, status: item.status }); setShowForm(true)
+  }
+
+  async function save<T>(path: string, body: object, message: string) {
+    try {
+      setError('')
+      await request<T>(`${API}/${path}${editingId ? `/${editingId}` : ''}`, { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(body) })
+      setShowForm(false); setEditingId(null); flash(message); await loadData()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Could not save this record') }
+  }
+
+  async function remove(path: string, id: number, name: string) {
+    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return
+    try { await request<void>(`${API}/${path}/${id}`, { method: 'DELETE' }); flash('Record deleted'); await loadData() }
+    catch (err) { setError(err instanceof Error ? err.message : 'Could not delete this record') }
+  }
+
+  const query = search.trim().toLowerCase()
+  const matches = (...values: Array<string | undefined | null>) => !query || values.some((value) => value?.toLowerCase().includes(query))
+  const filteredCustomers = customers.filter((item) => matches(item.firstName, item.lastName, item.email, item.phone))
+  const filteredPets = pets.filter((item) => matches(item.name, item.species, item.breed, item.customer.firstName, item.customer.lastName))
+  const filteredAppointments = appointments.filter((item) => matches(item.service, item.status, item.pet.name, item.pet.customer.firstName, item.pet.customer.lastName))
+    .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
+  const filteredNotes = medicalNotes.filter((item) => matches(item.title, item.description, item.pet.name)).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+  const filteredVaccinations = vaccinations.filter((item) => matches(item.vaccineName, item.status, item.pet.name)).sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+
+  const upcomingCount = useMemo(() => appointments.filter((item) => item.status === 'SCHEDULED' && new Date(item.scheduledAt) >= new Date()).length, [appointments])
+  const reminderCount = useMemo(() => {
+    const horizon = new Date(); horizon.setDate(horizon.getDate() + 30)
+    return vaccinations.filter((item) => item.status !== 'COMPLETED' && item.status !== 'CURRENT' && new Date(`${item.dueDate}T23:59:59`) <= horizon).length
+  }, [vaccinations])
+  const petCount = (customerId: number) => pets.filter((pet) => pet.customer.id === customerId).length
+
+  const addLabel = tab === 'customers' ? 'customer' : tab === 'pets' ? 'pet' : tab === 'appointments' ? 'appointment' : careView === 'notes' ? 'note' : 'vaccination'
+  const searchLabel = `Search ${tab === 'care' ? careView : tab}`
+
   return (
-    <main>
-      <h1>PetSaaS</h1>
-      <p>{status}</p>
-    </main>
+    <div className="app-shell">
+      <header className="topbar">
+        <a className="brand" href="#top" aria-label="PetSaaS home"><span className="brand-mark">P</span>PetSaaS</a>
+        <div className="status"><span /> Backend online</div>
+      </header>
+
+      <main id="top">
+        <section className="hero-copy">
+          <div><p className="eyebrow">PET CARE, ORGANIZED</p><h1>Everything your pet-care day needs.</h1><p className="subtitle">Clients, companions, appointments, and health reminders—kept calm, current, and easy to find.</p></div>
+          <div className="summary-stack">
+            <SummaryStat value={pets.length} label="pets in your care" tone="green" />
+            <SummaryStat value={upcomingCount} label="upcoming visits" tone="sand" />
+            <SummaryStat value={reminderCount} label="care reminders" tone="coral" />
+          </div>
+        </section>
+
+        <section className="workspace">
+          <div className="workspace-head">
+            <div className="tabs" role="tablist">
+              <TabButton active={tab === 'customers'} label="Customers" count={customers.length} onClick={() => switchTab('customers')} />
+              <TabButton active={tab === 'pets'} label="Pets" count={pets.length} onClick={() => switchTab('pets')} />
+              <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
+              <TabButton active={tab === 'care'} label="Care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
+            </div>
+          </div>
+
+          <div className="tool-row">
+            <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
+            <button className="primary add-button" onClick={openNew}>＋ Add {addLabel}</button>
+          </div>
+
+          {tab === 'care' && <div className="segmented"><button className={careView === 'vaccinations' ? 'active' : ''} onClick={() => { setCareView('vaccinations'); setShowForm(false) }}>Vaccinations <b>{vaccinations.length}</b></button><button className={careView === 'notes' ? 'active' : ''} onClick={() => { setCareView('notes'); setShowForm(false) }}>Medical notes <b>{medicalNotes.length}</b></button></div>}
+          {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')}>×</button></div>}
+          {notice && <div className="notice">✓ {notice}</div>}
+
+          {showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
+            {tab === 'customers' && <CustomerFields value={customerForm} onChange={setCustomerForm} />}
+            {tab === 'pets' && <PetFields value={petForm} customers={customers} onChange={setPetForm} />}
+            {tab === 'appointments' && <AppointmentFields value={appointmentForm} pets={pets} onChange={setAppointmentForm} />}
+            {tab === 'care' && careView === 'notes' && <NoteFields value={noteForm} pets={pets} onChange={setNoteForm} />}
+            {tab === 'care' && careView === 'vaccinations' && <VaccinationFields value={vaccinationForm} pets={pets} onChange={setVaccinationForm} />}
+            {(tab !== 'customers' && tab !== 'pets' && pets.length === 0) && <p className="form-hint">Add a pet before creating this record.</p>}
+            <div className="form-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="primary" disabled={(tab === 'pets' && !customers.length) || (tab !== 'customers' && tab !== 'pets' && !pets.length)}>{editingId ? 'Save changes' : `Add ${addLabel}`}</button></div>
+          </RecordForm>}
+
+          {loading ? <LoadingState /> : <div className="results" aria-live="polite">
+            {query && <p className="result-count">{resultCount(tab, careView, filteredCustomers, filteredPets, filteredAppointments, filteredNotes, filteredVaccinations)} results for “{search}”</p>}
+            {tab === 'customers' && <CustomerGrid items={filteredCustomers} petCount={petCount} onEdit={editCustomer} onDelete={(item) => void remove('customers', item.id, `${item.firstName} ${item.lastName}`)} onAdd={openNew} search={search} />}
+            {tab === 'pets' && <PetGrid items={filteredPets} onEdit={editPet} onDelete={(item) => void remove('pets', item.id, item.name)} onAdd={openNew} search={search} />}
+            {tab === 'appointments' && <AppointmentList items={filteredAppointments} onEdit={editAppointment} onDelete={(item) => void remove('appointments', item.id, item.service)} onAdd={openNew} search={search} />}
+            {tab === 'care' && careView === 'notes' && <NoteList items={filteredNotes} onEdit={editNote} onDelete={(item) => void remove('medical-notes', item.id, item.title)} onAdd={openNew} search={search} />}
+            {tab === 'care' && careView === 'vaccinations' && <VaccinationList items={filteredVaccinations} onEdit={editVaccination} onDelete={(item) => void remove('vaccinations', item.id, item.vaccineName)} onAdd={openNew} search={search} />}
+          </div>}
+        </section>
+      </main>
+      <footer className="page-footer">PetSaaS · Thoughtful tools for better pet care.</footer>
+    </div>
   )
+
+  function submitForm(event: FormEvent) {
+    event.preventDefault()
+    if (tab === 'customers') void save<Customer>('customers', customerForm, editingId ? 'Customer updated' : 'Customer added')
+    if (tab === 'pets') void save<Pet>('pets', { name: petForm.name, species: petForm.species, breed: petForm.breed, dateOfBirth: petForm.dateOfBirth || null, customer: { id: Number(petForm.petOwnerId) } }, editingId ? 'Pet updated' : 'Pet added')
+    if (tab === 'appointments') void save<Appointment>('appointments', { ...appointmentForm, pet: { id: Number(appointmentForm.petId) } }, editingId ? 'Appointment updated' : 'Appointment scheduled')
+    if (tab === 'care' && careView === 'notes') void save<MedicalNote>('medical-notes', { ...noteForm, pet: { id: Number(noteForm.petId) } }, editingId ? 'Medical note updated' : 'Medical note added')
+    if (tab === 'care' && careView === 'vaccinations') void save<Vaccination>('vaccinations', { ...vaccinationForm, administeredDate: vaccinationForm.administeredDate || null, pet: { id: Number(vaccinationForm.petId) } }, editingId ? 'Vaccination updated' : 'Vaccination added')
+  }
+
+}
+
+function RecordForm({ title, onClose, onSubmit, children }: { title: [string, string]; onClose: () => void; onSubmit: (event: FormEvent) => void; children: ReactNode }) {
+  return <form className="record-form" onSubmit={onSubmit}><div className="form-title"><div><p>{title[0]}</p><h2>{title[1]}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close form">×</button></div>{children}</form>
+}
+
+function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
+  return <button className={active ? 'active' : ''} onClick={onClick}>{label} <b>{count}</b></button>
+}
+
+function SummaryStat({ value, label, tone }: { value: number; label: string; tone: string }) {
+  return <div className={`summary-stat ${tone}`}><strong>{value}</strong><span>{label}</span></div>
+}
+
+function PetSelect({ value, pets, onChange }: { value: string; pets: Pet[]; onChange: (value: string) => void }) {
+  return <label>Pet<select required value={value} onChange={(event) => onChange(event.target.value)}><option value="">Choose a pet</option>{pets.map((pet) => <option key={pet.id} value={pet.id}>{pet.name} · {pet.customer.firstName} {pet.customer.lastName}</option>)}</select></label>
+}
+
+function CustomerFields({ value, onChange }: { value: CustomerDraft; onChange: (value: CustomerDraft) => void }) {
+  return <div className="form-grid"><label>First name<input required value={value.firstName} onChange={(event) => onChange({ ...value, firstName: event.target.value })} /></label><label>Last name<input required value={value.lastName} onChange={(event) => onChange({ ...value, lastName: event.target.value })} /></label><label>Email<input required type="email" value={value.email} onChange={(event) => onChange({ ...value, email: event.target.value })} /></label><label>Phone<input value={value.phone} onChange={(event) => onChange({ ...value, phone: event.target.value })} /></label></div>
+}
+
+function PetFields({ value, customers, onChange }: { value: PetDraft; customers: Customer[]; onChange: (value: PetDraft) => void }) {
+  return <><div className="form-grid"><label>Name<input required value={value.name} onChange={(event) => onChange({ ...value, name: event.target.value })} /></label><label>Species<input required placeholder="Dog, cat, bird…" value={value.species} onChange={(event) => onChange({ ...value, species: event.target.value })} /></label><label>Breed<input value={value.breed} onChange={(event) => onChange({ ...value, breed: event.target.value })} /></label><label>Date of birth<input type="date" value={value.dateOfBirth} onChange={(event) => onChange({ ...value, dateOfBirth: event.target.value })} /></label><label className="wide">Owner<select required value={value.petOwnerId} onChange={(event) => onChange({ ...value, petOwnerId: event.target.value })}><option value="">Choose a customer</option>{customers.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label></div>{!customers.length && <p className="form-hint">Add a customer before creating a pet.</p>}</>
+}
+
+function AppointmentFields({ value, pets, onChange }: { value: AppointmentDraft; pets: Pet[]; onChange: (value: AppointmentDraft) => void }) {
+  return <div className="form-grid"><PetSelect value={value.petId} pets={pets} onChange={(petId) => onChange({ ...value, petId })} /><label>Service<input required placeholder="Wellness exam, grooming…" value={value.service} onChange={(event) => onChange({ ...value, service: event.target.value })} /></label><label>Date and time<input required type="datetime-local" value={value.scheduledAt} onChange={(event) => onChange({ ...value, scheduledAt: event.target.value })} /></label><label>Status<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value })}><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label><label className="wide">Visit notes<textarea rows={3} placeholder="Anything the team should know…" value={value.notes} onChange={(event) => onChange({ ...value, notes: event.target.value })} /></label></div>
+}
+
+function NoteFields({ value, pets, onChange }: { value: NoteDraft; pets: Pet[]; onChange: (value: NoteDraft) => void }) {
+  return <div className="form-grid"><PetSelect value={value.petId} pets={pets} onChange={(petId) => onChange({ ...value, petId })} /><label>Recorded on<input required type="date" value={value.recordedAt} onChange={(event) => onChange({ ...value, recordedAt: event.target.value })} /></label><label className="wide">Title<input required placeholder="Allergy, wellness observation…" value={value.title} onChange={(event) => onChange({ ...value, title: event.target.value })} /></label><label className="wide">Details<textarea required rows={4} placeholder="Record symptoms, observations, or care instructions…" value={value.description} onChange={(event) => onChange({ ...value, description: event.target.value })} /></label></div>
+}
+
+function VaccinationFields({ value, pets, onChange }: { value: VaccinationDraft; pets: Pet[]; onChange: (value: VaccinationDraft) => void }) {
+  return <div className="form-grid"><PetSelect value={value.petId} pets={pets} onChange={(petId) => onChange({ ...value, petId })} /><label>Vaccine<input required placeholder="Rabies, DHPP…" value={value.vaccineName} onChange={(event) => onChange({ ...value, vaccineName: event.target.value })} /></label><label>Administered on<input type="date" value={value.administeredDate} onChange={(event) => onChange({ ...value, administeredDate: event.target.value })} /></label><label>Next due date<input required type="date" value={value.dueDate} onChange={(event) => onChange({ ...value, dueDate: event.target.value })} /></label><label className="wide">Status<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value })}><option value="DUE">Due</option><option value="CURRENT">Current</option><option value="COMPLETED">Completed</option><option value="OVERDUE">Overdue</option></select></label></div>
+}
+
+function CardActions({ editLabel, deleteLabel, onEdit, onDelete }: { editLabel: string; deleteLabel: string; onEdit: () => void; onDelete: () => void }) {
+  return <div className="card-actions"><button onClick={onEdit} aria-label={editLabel}>✎</button><button className="danger" onClick={onDelete} aria-label={deleteLabel}>⌫</button></div>
+}
+
+function CustomerGrid({ items, petCount, onEdit, onDelete, onAdd, search }: { items: Customer[]; petCount: (id: number) => number; onEdit: (item: Customer) => void; onDelete: (item: Customer) => void; onAdd: () => void; search: string }) {
+  if (!items.length) return <EmptyState title={search ? 'No customers found' : 'No customers yet'} description={search ? 'Try another name, email, or phone number.' : 'Start by adding the first customer to your workspace.'} onAdd={search ? undefined : onAdd} label="Add a customer" icon="◎" />
+  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar">{item.firstName[0]}{item.lastName[0]}</div><CardActions editLabel={`Edit ${item.firstName}`} deleteLabel={`Delete ${item.firstName}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><h2>{item.firstName} {item.lastName}</h2><a href={`mailto:${item.email}`}>{item.email}</a><p>{item.phone || 'No phone number'}</p><footer><span>♥</span> {petCount(item.id)} {petCount(item.id) === 1 ? 'pet' : 'pets'} on file</footer></article>)}</div>
+}
+
+function PetGrid({ items, onEdit, onDelete, onAdd, search }: { items: Pet[]; onEdit: (item: Pet) => void; onDelete: (item: Pet) => void; onAdd: () => void; search: string }) {
+  if (!items.length) return <EmptyState title={search ? 'No pets found' : 'No pets yet'} description={search ? 'Try another pet, breed, species, or owner.' : 'Add your first pet and connect them to their owner.'} onAdd={search ? undefined : onAdd} label="Add a pet" icon="♥" />
+  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar pet-avatar">{item.species?.slice(0, 1).toUpperCase() || 'P'}</div><CardActions editLabel={`Edit ${item.name}`} deleteLabel={`Delete ${item.name}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><div className="pet-heading"><h2>{item.name}</h2><span>{item.species}</span></div><p>{item.breed || 'Breed not specified'}</p><p>{item.dateOfBirth ? `Born ${formatDate(item.dateOfBirth)}` : 'Birth date not specified'}</p><footer><span>●</span> {item.customer.firstName} {item.customer.lastName}</footer></article>)}</div>
+}
+
+function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Appointment[]; onEdit: (item: Appointment) => void; onDelete: (item: Appointment) => void; onAdd: () => void; search: string }) {
+  if (!items.length) return <EmptyState title={search ? 'No appointments found' : 'Your schedule is clear'} description={search ? 'Try another service, pet, owner, or status.' : 'Schedule a visit and it will appear here in date order.'} onAdd={search ? undefined : onAdd} label="Add an appointment" icon="◇" />
+  return <div className="timeline-list">{items.map((item) => { const date = new Date(item.scheduledAt); return <article className="timeline-item" key={item.id}><div className="date-tile"><span>{date.toLocaleDateString(undefined, { month: 'short' })}</span><strong>{date.getDate()}</strong><small>{date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</small></div><div className="timeline-copy"><div><span className={`pill ${item.status.toLowerCase()}`}>{prettyStatus(item.status)}</span><h2>{item.service}</h2><p><b>{item.pet.name}</b> · {item.pet.customer.firstName} {item.pet.customer.lastName}</p>{item.notes && <small>{item.notes}</small>}</div><CardActions editLabel={`Edit ${item.service}`} deleteLabel={`Delete ${item.service}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div></article> })}</div>
+}
+
+function NoteList({ items, onEdit, onDelete, onAdd, search }: { items: MedicalNote[]; onEdit: (item: MedicalNote) => void; onDelete: (item: MedicalNote) => void; onAdd: () => void; search: string }) {
+  if (!items.length) return <EmptyState title={search ? 'No notes found' : 'No medical notes yet'} description={search ? 'Try another note title, detail, or pet.' : 'Keep observations and care instructions close to each pet.'} onAdd={search ? undefined : onAdd} label="Add a note" icon="✚" />
+  return <div className="care-grid">{items.map((item) => <article className="care-card note-card" key={item.id}><div className="care-card-head"><span className="care-icon">✚</span><CardActions editLabel={`Edit ${item.title}`} deleteLabel={`Delete ${item.title}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><p className="meta">{formatDate(item.recordedAt)} · {item.pet.name}</p><h2>{item.title}</h2><p className="description">{item.description}</p><footer>{item.pet.customer.firstName} {item.pet.customer.lastName}</footer></article>)}</div>
+}
+
+function VaccinationList({ items, onEdit, onDelete, onAdd, search }: { items: Vaccination[]; onEdit: (item: Vaccination) => void; onDelete: (item: Vaccination) => void; onAdd: () => void; search: string }) {
+  if (!items.length) return <EmptyState title={search ? 'No vaccinations found' : 'No vaccination reminders'} description={search ? 'Try another vaccine, pet, or status.' : 'Add vaccine dates and PetSaaS will keep due dates visible.'} onAdd={search ? undefined : onAdd} label="Add a vaccination" icon="✓" />
+  return <div className="care-grid">{items.map((item) => { const overdue = item.status !== 'CURRENT' && item.status !== 'COMPLETED' && item.dueDate < today(); const status = overdue ? 'OVERDUE' : item.status; return <article className={`care-card vaccine-card ${overdue ? 'overdue-card' : ''}`} key={item.id}><div className="care-card-head"><span className="care-icon">✓</span><CardActions editLabel={`Edit ${item.vaccineName}`} deleteLabel={`Delete ${item.vaccineName}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><span className={`pill ${status.toLowerCase()}`}>{prettyStatus(status)}</span><h2>{item.vaccineName}</h2><p className="description"><b>{item.pet.name}</b> · {item.pet.species}</p><div className="due-row"><span>Next due</span><strong>{formatDate(item.dueDate)}</strong></div>{item.administeredDate && <footer>Last given {formatDate(item.administeredDate)}</footer>}</article> })}</div>
+}
+
+function EmptyState({ title, description, onAdd, label, icon }: { title: string; description: string; onAdd?: () => void; label: string; icon: string }) {
+  return <div className="empty"><div className="empty-icon">{icon}</div><h2>{title}</h2><p>{description}</p>{onAdd && <button className="primary" onClick={onAdd}>＋ {label}</button>}</div>
+}
+
+function LoadingState() { return <div className="empty"><div className="spinner" /><h2>Loading records…</h2></div> }
+
+function formTitle(tab: Tab, careView: CareView, editing: boolean): [string, string] {
+  const noun = tab === 'customers' ? 'customer' : tab === 'pets' ? 'pet' : tab === 'appointments' ? 'appointment' : careView === 'notes' ? 'medical note' : 'vaccination'
+  const article = noun.startsWith('a') ? 'an' : 'a'
+  return [editing ? `EDIT ${noun.toUpperCase()}` : `NEW ${noun.toUpperCase()}`, editing ? `Update ${noun} details` : `Add ${article} ${noun}`]
+}
+
+function resultCount(tab: Tab, careView: CareView, customers: Customer[], pets: Pet[], appointments: Appointment[], notes: MedicalNote[], vaccinations: Vaccination[]) {
+  return tab === 'customers' ? customers.length : tab === 'pets' ? pets.length : tab === 'appointments' ? appointments.length : careView === 'notes' ? notes.length : vaccinations.length
 }
 
 export default App

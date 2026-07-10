@@ -1,0 +1,9 @@
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Local environment files
+.env
+.env.*
+!.env.example
