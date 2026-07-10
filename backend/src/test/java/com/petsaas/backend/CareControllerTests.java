@@ -1,0 +1,95 @@
+package com.petsaas.backend;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.lang.reflect.Field;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+class CareControllerTests {
+
+    @Test
+    void appointmentUpdateUsesThePathRecordAndResolvesItsPet() {
+        AppointmentRepository appointmentRepository = mock(AppointmentRepository.class);
+        PetRepository petRepository = mock(PetRepository.class);
+        AppointmentController controller = new AppointmentController(appointmentRepository, petRepository);
+
+        Appointment existing = withId(new Appointment(), 7L);
+        Appointment updated = withId(new Appointment(), 99L);
+        Pet requestedPet = withId(new Pet(), 4L);
+        Pet persistedPet = withId(new Pet(), 4L);
+        LocalDateTime scheduledAt = LocalDateTime.of(2026, 8, 12, 14, 30);
+        updated.setPet(requestedPet);
+        updated.setService("Wellness exam");
+        updated.setScheduledAt(scheduledAt);
+        updated.setStatus("scheduled");
+        updated.setNotes("First visit");
+
+        when(appointmentRepository.findById(7L)).thenReturn(Optional.of(existing));
+        when(petRepository.findById(4L)).thenReturn(Optional.of(persistedPet));
+        when(appointmentRepository.save(existing)).thenReturn(existing);
+
+        Appointment result = controller.updateAppointment(7L, updated);
+
+        assertSame(existing, result);
+        assertEquals(7L, result.getId());
+        assertSame(persistedPet, result.getPet());
+        assertEquals("Wellness exam", result.getService());
+        assertEquals(scheduledAt, result.getScheduledAt());
+        verify(appointmentRepository).save(existing);
+    }
+
+    @Test
+    void medicalNotesCanBeFilteredByPetId() {
+        MedicalNoteRepository medicalNoteRepository = mock(MedicalNoteRepository.class);
+        PetRepository petRepository = mock(PetRepository.class);
+        MedicalNoteController controller = new MedicalNoteController(medicalNoteRepository, petRepository);
+        List<MedicalNote> notes = List.of(new MedicalNote());
+
+        when(medicalNoteRepository.findByPetId(12L)).thenReturn(notes);
+
+        assertSame(notes, controller.getAllMedicalNotes(12L));
+        verify(medicalNoteRepository).findByPetId(12L);
+        verify(medicalNoteRepository, never()).findAll();
+    }
+
+    @Test
+    void vaccinationCreationRejectsAnUnknownPet() {
+        VaccinationRepository vaccinationRepository = mock(VaccinationRepository.class);
+        PetRepository petRepository = mock(PetRepository.class);
+        VaccinationController controller = new VaccinationController(vaccinationRepository, petRepository);
+        Vaccination vaccination = new Vaccination();
+        vaccination.setPet(withId(new Pet(), 404L));
+
+        when(petRepository.findById(404L)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> controller.createVaccination(vaccination));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+        verify(vaccinationRepository, never()).save(vaccination);
+    }
+
+    private static <T> T withId(T entity, Long id) {
+        try {
+            Field field = entity.getClass().getDeclaredField("id");
+            field.setAccessible(true);
+            field.set(entity, id);
+            return entity;
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("Could not set entity id for test", exception);
+        }
+    }
+}
