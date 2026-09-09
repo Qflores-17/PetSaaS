@@ -1,0 +1,296 @@
+diff --git a/backend/src/main/java/com/petsaas/backend/AppointmentRepository.java b/backend/src/main/java/com/petsaas/backend/AppointmentRepository.java
+deleted file mode 100644
+index 7d83769..0000000
+--- a/backend/src/main/java/com/petsaas/backend/AppointmentRepository.java
++++ /dev/null
+@@ -1,9 +0,0 @@
+-package com.petsaas.backend;
+-
+-import java.util.List;
+-
+-import org.springframework.data.jpa.repository.JpaRepository;
+-
+-public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
+-    List<Appointment> findByPetId(Long petId);
+-}
+diff --git a/backend/src/main/java/com/petsaas/backend/Customer.java b/backend/src/main/java/com/petsaas/backend/clinical/Customer.java
+similarity index 97%
+rename from backend/src/main/java/com/petsaas/backend/Customer.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/Customer.java
+index 5102eb2..df66743 100644
+--- a/backend/src/main/java/com/petsaas/backend/Customer.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/Customer.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+diff --git a/backend/src/main/java/com/petsaas/backend/CustomerController.java b/backend/src/main/java/com/petsaas/backend/clinical/CustomerController.java
+similarity index 98%
+rename from backend/src/main/java/com/petsaas/backend/CustomerController.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/CustomerController.java
+index f31e12a..f460435 100644
+--- a/backend/src/main/java/com/petsaas/backend/CustomerController.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/CustomerController.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/CustomerRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/CustomerRepository.java
+similarity index 78%
+rename from backend/src/main/java/com/petsaas/backend/CustomerRepository.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/CustomerRepository.java
+index d2968a0..9905423 100644
+--- a/backend/src/main/java/com/petsaas/backend/CustomerRepository.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/CustomerRepository.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import org.springframework.data.jpa.repository.JpaRepository;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/MedicalNote.java b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNote.java
+similarity index 97%
+rename from backend/src/main/java/com/petsaas/backend/MedicalNote.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/MedicalNote.java
+index d251610..9f53064 100644
+--- a/backend/src/main/java/com/petsaas/backend/MedicalNote.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNote.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.time.LocalDate;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/MedicalNoteController.java b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteController.java
+similarity index 98%
+rename from backend/src/main/java/com/petsaas/backend/MedicalNoteController.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteController.java
+index ecf74b4..3656414 100644
+--- a/backend/src/main/java/com/petsaas/backend/MedicalNoteController.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteController.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/MedicalNoteRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteRepository.java
+similarity index 85%
+rename from backend/src/main/java/com/petsaas/backend/MedicalNoteRepository.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteRepository.java
+index 53f6c96..0c5a14e 100644
+--- a/backend/src/main/java/com/petsaas/backend/MedicalNoteRepository.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/MedicalNoteRepository.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/Pet.java b/backend/src/main/java/com/petsaas/backend/clinical/Pet.java
+similarity index 97%
+rename from backend/src/main/java/com/petsaas/backend/Pet.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/Pet.java
+index 86ce67d..ab139b6 100644
+--- a/backend/src/main/java/com/petsaas/backend/Pet.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/Pet.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.time.LocalDate;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/PetController.java b/backend/src/main/java/com/petsaas/backend/clinical/PetController.java
+similarity index 98%
+rename from backend/src/main/java/com/petsaas/backend/PetController.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/PetController.java
+index 1e7e335..56fdb29 100644
+--- a/backend/src/main/java/com/petsaas/backend/PetController.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/PetController.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/PetRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/PetRepository.java
+similarity index 84%
+rename from backend/src/main/java/com/petsaas/backend/PetRepository.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/PetRepository.java
+index 29cb771..0189eb2 100644
+--- a/backend/src/main/java/com/petsaas/backend/PetRepository.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/PetRepository.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/Vaccination.java b/backend/src/main/java/com/petsaas/backend/clinical/Vaccination.java
+similarity index 97%
+rename from backend/src/main/java/com/petsaas/backend/Vaccination.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/Vaccination.java
+index b12946b..5890cf5 100644
+--- a/backend/src/main/java/com/petsaas/backend/Vaccination.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/Vaccination.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.time.LocalDate;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/VaccinationController.java b/backend/src/main/java/com/petsaas/backend/clinical/VaccinationController.java
+similarity index 98%
+rename from backend/src/main/java/com/petsaas/backend/VaccinationController.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/VaccinationController.java
+index 8033639..7e33923 100644
+--- a/backend/src/main/java/com/petsaas/backend/VaccinationController.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/VaccinationController.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/VaccinationRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/VaccinationRepository.java
+similarity index 85%
+rename from backend/src/main/java/com/petsaas/backend/VaccinationRepository.java
+rename to backend/src/main/java/com/petsaas/backend/clinical/VaccinationRepository.java
+index 1e5d72c..32d8aff 100644
+--- a/backend/src/main/java/com/petsaas/backend/VaccinationRepository.java
++++ b/backend/src/main/java/com/petsaas/backend/clinical/VaccinationRepository.java
+@@ -1,4 +1,4 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.clinical;
+ 
+ import java.util.List;
+ 
+diff --git a/backend/src/main/java/com/petsaas/backend/Appointment.java b/backend/src/main/java/com/petsaas/backend/scheduling/Appointment.java
+similarity index 82%
+rename from backend/src/main/java/com/petsaas/backend/Appointment.java
+rename to backend/src/main/java/com/petsaas/backend/scheduling/Appointment.java
+index a4bbdc6..e87aa0e 100644
+--- a/backend/src/main/java/com/petsaas/backend/Appointment.java
++++ b/backend/src/main/java/com/petsaas/backend/scheduling/Appointment.java
+@@ -1,4 +1,6 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.scheduling;
++
++import com.petsaas.backend.clinical.Pet;
+ 
+ import java.time.LocalDateTime;
+ 
+@@ -13,9 +15,16 @@ import jakarta.persistence.Id;
+ import jakarta.persistence.JoinColumn;
+ import jakarta.persistence.ManyToOne;
+ import jakarta.persistence.Table;
++import jakarta.persistence.UniqueConstraint;
+ 
+ @Entity
+-@Table(name = "appointments")
++@Table(
++    name = "appointments",
++    uniqueConstraints = @UniqueConstraint(
++        name = "uq_appointment_pet_slot",
++        columnNames = {"pet_id", "scheduled_at"}
++    )
++)
+ public class Appointment {
+ 
+     @Id
+@@ -28,6 +37,8 @@ public class Appointment {
+     private Pet pet;
+ 
+     private String service;
++
++    @Column(name = "scheduled_at", nullable = false)
+     private LocalDateTime scheduledAt;
+     private String status;
+     @Column(columnDefinition = "TEXT")
+diff --git a/backend/src/main/java/com/petsaas/backend/AppointmentController.java b/backend/src/main/java/com/petsaas/backend/scheduling/AppointmentController.java
+similarity index 68%
+rename from backend/src/main/java/com/petsaas/backend/AppointmentController.java
+rename to backend/src/main/java/com/petsaas/backend/scheduling/AppointmentController.java
+index a86bfd6..7e3cd7a 100644
+--- a/backend/src/main/java/com/petsaas/backend/AppointmentController.java
++++ b/backend/src/main/java/com/petsaas/backend/scheduling/AppointmentController.java
+@@ -1,7 +1,11 @@
+-package com.petsaas.backend;
++package com.petsaas.backend.scheduling;
++
++import com.petsaas.backend.clinical.Pet;
++import com.petsaas.backend.clinical.PetRepository;
+ 
+ import java.util.List;
+ 
++import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.CrossOrigin;
+ import org.springframework.web.bind.annotation.DeleteMapping;
+@@ -44,18 +48,40 @@ public class AppointmentController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public Appointment createAppointment(@RequestBody Appointment appointment) {
+         appointment.setPet(resolvePet(appointment.getPet()));
+-        return appointmentRepository.save(appointment);
++
++        if (appointmentRepository.existsByPetIdAndScheduledAt(appointment.getPet().getId(), appointment.getScheduledAt())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
++        }
++
++        try {
++            return appointmentRepository.save(appointment);
++        } catch (DataIntegrityViolationException e) {
++            // Backstop for the rare case where two requests pass the check above at the same instant.
++            // The database's unique constraint is what actually prevents the double-write.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
++        }
+     }
+ 
+     @PutMapping("/{id}")
+     public Appointment updateAppointment(@PathVariable Long id, @RequestBody Appointment updated) {
+         Appointment appointment = getAppointment(id);
+         appointment.setPet(resolvePet(updated.getPet()));
++
++        if (appointmentRepository.existsByPetIdAndScheduledAtAndIdNot(
++                appointment.getPet().getId(), updated.getScheduledAt(), id)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
++        }
++
+         appointment.setService(updated.getService());
+         appointment.setScheduledAt(updated.getScheduledAt());
+         appointment.setStatus(updated.getStatus());
+         appointment.setNotes(updated.getNotes());
+-        return appointmentRepository.save(appointment);
++
++        try {
++            return appointmentRepository.save(appointment);
++        } catch (DataIntegrityViolationException e) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
++        }
+     }
+ 
+     @DeleteMapping("/{id}")
+diff --git a/backend/src/main/java/com/petsaas/backend/scheduling/AppointmentRepository.java b/backend/src/main/java/com/petsaas/backend/scheduling/AppointmentRepository.java
+new file mode 100644
+index 0000000..190246b
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/scheduling/AppointmentRepository.java
+@@ -0,0 +1,14 @@
++package com.petsaas.backend.scheduling;
++
++import java.time.LocalDateTime;
++import java.util.List;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface AppointmentRepository extends JpaRepository<Appointment, Long> {
++    List<Appointment> findByPetId(Long petId);
++
++    boolean existsByPetIdAndScheduledAt(Long petId, LocalDateTime scheduledAt);
++
++    boolean existsByPetIdAndScheduledAtAndIdNot(Long petId, LocalDateTime scheduledAt, Long id);
++}

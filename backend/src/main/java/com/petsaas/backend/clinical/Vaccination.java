@@ -1,10 +1,9 @@
-package com.petsaas.backend;
+package com.petsaas.backend.clinical;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -15,8 +14,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "appointments")
-public class Appointment {
+@Table(name = "vaccinations")
+public class Vaccination {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -27,13 +26,12 @@ public class Appointment {
     @JoinColumn(name = "pet_id", nullable = false)
     private Pet pet;
 
-    private String service;
-    private LocalDateTime scheduledAt;
+    private String vaccineName;
+    private LocalDate administeredDate;
+    private LocalDate dueDate;
     private String status;
-    @Column(columnDefinition = "TEXT")
-    private String notes;
 
-    public Appointment() {
+    public Vaccination() {
     }
 
     public Long getId() {
@@ -48,20 +46,28 @@ public class Appointment {
         this.pet = pet;
     }
 
-    public String getService() {
-        return service;
+    public String getVaccineName() {
+        return vaccineName;
     }
 
-    public void setService(String service) {
-        this.service = service;
+    public void setVaccineName(String vaccineName) {
+        this.vaccineName = vaccineName;
     }
 
-    public LocalDateTime getScheduledAt() {
-        return scheduledAt;
+    public LocalDate getAdministeredDate() {
+        return administeredDate;
     }
 
-    public void setScheduledAt(LocalDateTime scheduledAt) {
-        this.scheduledAt = scheduledAt;
+    public void setAdministeredDate(LocalDate administeredDate) {
+        this.administeredDate = administeredDate;
+    }
+
+    public LocalDate getDueDate() {
+        return dueDate;
+    }
+
+    public void setDueDate(LocalDate dueDate) {
+        this.dueDate = dueDate;
     }
 
     public String getStatus() {
@@ -70,13 +76,5 @@ public class Appointment {
 
     public void setStatus(String status) {
         this.status = status;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
     }
 }

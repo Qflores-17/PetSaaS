@@ -1,5 +1,17 @@
 package com.petsaas.backend;
 
+import com.petsaas.backend.clinical.MedicalNote;
+import com.petsaas.backend.clinical.MedicalNoteController;
+import com.petsaas.backend.clinical.MedicalNoteRepository;
+import com.petsaas.backend.clinical.Pet;
+import com.petsaas.backend.clinical.PetRepository;
+import com.petsaas.backend.clinical.Vaccination;
+import com.petsaas.backend.clinical.VaccinationController;
+import com.petsaas.backend.clinical.VaccinationRepository;
+import com.petsaas.backend.scheduling.Appointment;
+import com.petsaas.backend.scheduling.AppointmentController;
+import com.petsaas.backend.scheduling.AppointmentRepository;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;

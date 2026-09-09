@@ -1,4 +1,4 @@
-package com.petsaas.backend;
+package com.petsaas.backend.clinical;
 
 import java.util.List;
 

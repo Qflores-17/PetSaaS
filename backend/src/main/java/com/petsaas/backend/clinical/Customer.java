@@ -1,4 +1,4 @@
-package com.petsaas.backend;
+package com.petsaas.backend.clinical;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;

@@ -1,0 +1,618 @@
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamAnswer.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamAnswer.java
+new file mode 100644
+index 0000000..7814871
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamAnswer.java
+@@ -0,0 +1,67 @@
++package com.petsaas.backend.clinical;
++
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++
++@Entity
++@Table(name = "exam_answers")
++public class ExamAnswer {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
++    private Long id;
++
++    @ManyToOne(fetch = FetchType.LAZY, optional = false)
++    @JoinColumn(name = "exam_record_id", nullable = false)
++    @JsonIgnore
++    private ExamRecord examRecord;
++
++    @ManyToOne(fetch = FetchType.EAGER, optional = false)
++    @JoinColumn(name = "field_id", nullable = false)
++    private ExamField field;
++
++    @Column(columnDefinition = "TEXT")
++    private String value;
++
++    public ExamAnswer() {
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public ExamRecord getExamRecord() {
++        return examRecord;
++    }
++
++    public void setExamRecord(ExamRecord examRecord) {
++        this.examRecord = examRecord;
++    }
++
++    public ExamField getField() {
++        return field;
++    }
++
++    public void setField(ExamField field) {
++        this.field = field;
++    }
++
++    public String getValue() {
++        return value;
++    }
++
++    public void setValue(String value) {
++        this.value = value;
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamField.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamField.java
+new file mode 100644
+index 0000000..38c1bad
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamField.java
+@@ -0,0 +1,91 @@
++package com.petsaas.backend.clinical;
++
++import com.fasterxml.jackson.annotation.JsonIgnore;
++import com.fasterxml.jackson.annotation.JsonProperty;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.Table;
++
++@Entity
++@Table(name = "exam_fields")
++public class ExamField {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
++    private Long id;
++
++    // Owning side of the relationship. JsonIgnore stops template -> fields -> template -> ...
++    // from looping forever when this gets converted to JSON.
++    @ManyToOne(fetch = FetchType.LAZY, optional = false)
++    @JoinColumn(name = "template_id", nullable = false)
++    @JsonIgnore
++    private ExamTemplate template;
++
++    private String label;
++
++    @Enumerated(EnumType.STRING)
++    private FieldType fieldType;
++
++    // Comma-separated choices, only meaningful when fieldType is DROPDOWN.
++    @Column(columnDefinition = "TEXT")
++    private String options;
++
++    private int displayOrder;
++
++    public ExamField() {
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public ExamTemplate getTemplate() {
++        return template;
++    }
++
++    public void setTemplate(ExamTemplate template) {
++        this.template = template;
++    }
++
++    public String getLabel() {
++        return label;
++    }
++
++    public void setLabel(String label) {
++        this.label = label;
++    }
++
++    public FieldType getFieldType() {
++        return fieldType;
++    }
++
++    public void setFieldType(FieldType fieldType) {
++        this.fieldType = fieldType;
++    }
++
++    public String getOptions() {
++        return options;
++    }
++
++    public void setOptions(String options) {
++        this.options = options;
++    }
++
++    public int getDisplayOrder() {
++        return displayOrder;
++    }
++
++    public void setDisplayOrder(int displayOrder) {
++        this.displayOrder = displayOrder;
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamFieldRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamFieldRepository.java
+new file mode 100644
+index 0000000..68cbf55
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamFieldRepository.java
+@@ -0,0 +1,9 @@
++package com.petsaas.backend.clinical;
++
++import java.util.List;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ExamFieldRepository extends JpaRepository<ExamField, Long> {
++    List<ExamField> findByTemplateIdOrderByDisplayOrderAsc(Long templateId);
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamRecord.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecord.java
+new file mode 100644
+index 0000000..984c901
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecord.java
+@@ -0,0 +1,94 @@
++package com.petsaas.backend.clinical;
++
++import java.time.LocalDateTime;
++import java.util.ArrayList;
++import java.util.List;
++
++import com.fasterxml.jackson.annotation.JsonProperty;
++import com.petsaas.backend.scheduling.Appointment;
++
++import jakarta.persistence.CascadeType;
++import jakarta.persistence.Entity;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
++import jakarta.persistence.OneToMany;
++import jakarta.persistence.Table;
++
++@Entity
++@Table(name = "exam_records")
++public class ExamRecord {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
++    private Long id;
++
++    @ManyToOne(fetch = FetchType.EAGER, optional = false)
++    @JoinColumn(name = "pet_id", nullable = false)
++    private Pet pet;
++
++    // Optional: an exam doesn't have to be tied to a scheduled appointment (e.g. a walk-in).
++    @ManyToOne(fetch = FetchType.EAGER)
++    @JoinColumn(name = "appointment_id")
++    private Appointment appointment;
++
++    @ManyToOne(fetch = FetchType.EAGER, optional = false)
++    @JoinColumn(name = "template_id", nullable = false)
++    private ExamTemplate template;
++
++    private LocalDateTime recordedAt;
++
++    @OneToMany(mappedBy = "examRecord", cascade = CascadeType.ALL, orphanRemoval = true)
++    private List<ExamAnswer> answers = new ArrayList<>();
++
++    public ExamRecord() {
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Pet getPet() {
++        return pet;
++    }
++
++    public void setPet(Pet pet) {
++        this.pet = pet;
++    }
++
++    public Appointment getAppointment() {
++        return appointment;
++    }
++
++    public void setAppointment(Appointment appointment) {
++        this.appointment = appointment;
++    }
++
++    public ExamTemplate getTemplate() {
++        return template;
++    }
++
++    public void setTemplate(ExamTemplate template) {
++        this.template = template;
++    }
++
++    public LocalDateTime getRecordedAt() {
++        return recordedAt;
++    }
++
++    public void setRecordedAt(LocalDateTime recordedAt) {
++        this.recordedAt = recordedAt;
++    }
++
++    public List<ExamAnswer> getAnswers() {
++        return answers;
++    }
++
++    public void setAnswers(List<ExamAnswer> answers) {
++        this.answers = answers;
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordController.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordController.java
+new file mode 100644
+index 0000000..b339cbf
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordController.java
+@@ -0,0 +1,110 @@
++package com.petsaas.backend.clinical;
++
++import java.time.LocalDateTime;
++import java.util.List;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.CrossOrigin;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++import com.petsaas.backend.scheduling.AppointmentRepository;
++
++@RestController
++@RequestMapping("/api/exam-records")
++@CrossOrigin(origins = "${APP_CORS_ORIGIN:http://localhost:5173}")
++public class ExamRecordController {
++
++    private final ExamRecordRepository examRecordRepository;
++    private final ExamTemplateRepository examTemplateRepository;
++    private final ExamFieldRepository examFieldRepository;
++    private final PetRepository petRepository;
++    private final AppointmentRepository appointmentRepository;
++
++    public ExamRecordController(ExamRecordRepository examRecordRepository,
++            ExamTemplateRepository examTemplateRepository,
++            ExamFieldRepository examFieldRepository,
++            PetRepository petRepository,
++            AppointmentRepository appointmentRepository) {
++        this.examRecordRepository = examRecordRepository;
++        this.examTemplateRepository = examTemplateRepository;
++        this.examFieldRepository = examFieldRepository;
++        this.petRepository = petRepository;
++        this.appointmentRepository = appointmentRepository;
++    }
++
++    @GetMapping
++    public List<ExamRecord> getAllExamRecords(@RequestParam(required = false) Long petId) {
++        return petId == null ? examRecordRepository.findAll() : examRecordRepository.findByPetId(petId);
++    }
++
++    @GetMapping("/{id}")
++    public ExamRecord getExamRecord(@PathVariable Long id) {
++        return examRecordRepository.findById(id)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam record not found"));
++    }
++
++    // Fill out an exam in one request, e.g.:
++    // { "pet": {"id": 1}, "template": {"id": 3}, "appointment": {"id": 12},
++    //   "answers": [ {"field": {"id": 7}, "value": "101.2"}, {"field": {"id": 8}, "value": "Normal"} ] }
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public ExamRecord createExamRecord(@RequestBody ExamRecord examRecord) {
++        examRecord.setPet(resolvePet(examRecord.getPet()));
++        examRecord.setTemplate(resolveTemplate(examRecord.getTemplate()));
++        examRecord.setAppointment(resolveOptionalAppointment(examRecord.getAppointment()));
++
++        if (examRecord.getRecordedAt() == null) {
++            examRecord.setRecordedAt(LocalDateTime.now());
++        }
++
++        if (examRecord.getAnswers() != null) {
++            examRecord.getAnswers().forEach(answer -> {
++                answer.setExamRecord(examRecord);
++                answer.setField(resolveField(answer.getField()));
++            });
++        }
++
++        return examRecordRepository.save(examRecord);
++    }
++
++    private Pet resolvePet(Pet pet) {
++        if (pet == null || pet.getId() == null) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A pet id is required");
++        }
++        return petRepository.findById(pet.getId())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pet not found"));
++    }
++
++    private ExamTemplate resolveTemplate(ExamTemplate template) {
++        if (template == null || template.getId() == null) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A template id is required");
++        }
++        return examTemplateRepository.findById(template.getId())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exam template not found"));
++    }
++
++    private com.petsaas.backend.scheduling.Appointment resolveOptionalAppointment(
++            com.petsaas.backend.scheduling.Appointment appointment) {
++        if (appointment == null || appointment.getId() == null) {
++            return null;
++        }
++        return appointmentRepository.findById(appointment.getId())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Appointment not found"));
++    }
++
++    private ExamField resolveField(ExamField field) {
++        if (field == null || field.getId() == null) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A field id is required for each answer");
++        }
++        return examFieldRepository.findById(field.getId())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Exam field not found"));
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordRepository.java
+new file mode 100644
+index 0000000..d629aad
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamRecordRepository.java
+@@ -0,0 +1,9 @@
++package com.petsaas.backend.clinical;
++
++import java.util.List;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ExamRecordRepository extends JpaRepository<ExamRecord, Long> {
++    List<ExamRecord> findByPetId(Long petId);
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplate.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplate.java
+new file mode 100644
+index 0000000..2608297
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplate.java
+@@ -0,0 +1,72 @@
++package com.petsaas.backend.clinical;
++
++import java.util.ArrayList;
++import java.util.List;
++
++import com.fasterxml.jackson.annotation.JsonProperty;
++
++import jakarta.persistence.CascadeType;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.OneToMany;
++import jakarta.persistence.OrderBy;
++import jakarta.persistence.Table;
++
++@Entity
++@Table(name = "exam_templates")
++public class ExamTemplate {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
++    private Long id;
++
++    private String name;
++    private String species;
++    private String visitType;
++
++    @OneToMany(mappedBy = "template", cascade = CascadeType.ALL, orphanRemoval = true)
++    @OrderBy("displayOrder ASC")
++    private List<ExamField> fields = new ArrayList<>();
++
++    public ExamTemplate() {
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getName() {
++        return name;
++    }
++
++    public void setName(String name) {
++        this.name = name;
++    }
++
++    public String getSpecies() {
++        return species;
++    }
++
++    public void setSpecies(String species) {
++        this.species = species;
++    }
++
++    public String getVisitType() {
++        return visitType;
++    }
++
++    public void setVisitType(String visitType) {
++        this.visitType = visitType;
++    }
++
++    public List<ExamField> getFields() {
++        return fields;
++    }
++
++    public void setFields(List<ExamField> fields) {
++        this.fields = fields;
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateController.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateController.java
+new file mode 100644
+index 0000000..f3de697
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateController.java
+@@ -0,0 +1,90 @@
++package com.petsaas.backend.clinical;
++
++import java.util.List;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.CrossOrigin;
++import org.springframework.web.bind.annotation.DeleteMapping;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++@RestController
++@RequestMapping("/api/exam-templates")
++@CrossOrigin(origins = "${APP_CORS_ORIGIN:http://localhost:5173}")
++public class ExamTemplateController {
++
++    private final ExamTemplateRepository examTemplateRepository;
++
++    public ExamTemplateController(ExamTemplateRepository examTemplateRepository) {
++        this.examTemplateRepository = examTemplateRepository;
++    }
++
++    @GetMapping
++    public List<ExamTemplate> getAllTemplates(@RequestParam(required = false) String species) {
++        return species == null ? examTemplateRepository.findAll()
++                : examTemplateRepository.findBySpeciesIgnoreCase(species);
++    }
++
++    @GetMapping("/{id}")
++    public ExamTemplate getTemplate(@PathVariable Long id) {
++        return examTemplateRepository.findById(id)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam template not found"));
++    }
++
++    // Send the whole template with its fields array in one request, e.g.:
++    // { "name": "Canine Annual Wellness", "species": "Dog", "visitType": "Wellness",
++    //   "fields": [
++    //     { "label": "Temperature (F)", "fieldType": "TEXT", "displayOrder": 1 },
++    //     { "label": "Heart/Lungs", "fieldType": "DROPDOWN", "options": "Normal,Murmur,Irregular", "displayOrder": 2 },
++    //     { "label": "Fleas/ticks seen", "fieldType": "CHECKBOX", "displayOrder": 3 }
++    //   ]
++    // }
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public ExamTemplate createTemplate(@RequestBody ExamTemplate template) {
++        linkFieldsToTemplate(template);
++        return examTemplateRepository.save(template);
++    }
++
++    @PutMapping("/{id}")
++    public ExamTemplate updateTemplate(@PathVariable Long id, @RequestBody ExamTemplate updated) {
++        ExamTemplate template = getTemplate(id);
++        template.setName(updated.getName());
++        template.setSpecies(updated.getSpecies());
++        template.setVisitType(updated.getVisitType());
++
++        // Replace the whole field list rather than trying to diff it - simplest correct
++        // behavior for an admin-style "edit this template" screen.
++        template.getFields().clear();
++        if (updated.getFields() != null) {
++            updated.getFields().forEach(field -> {
++                field.setTemplate(template);
++                template.getFields().add(field);
++            });
++        }
++        return examTemplateRepository.save(template);
++    }
++
++    @DeleteMapping("/{id}")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void deleteTemplate(@PathVariable Long id) {
++        if (!examTemplateRepository.existsById(id)) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Exam template not found");
++        }
++        examTemplateRepository.deleteById(id);
++    }
++
++    private void linkFieldsToTemplate(ExamTemplate template) {
++        if (template.getFields() != null) {
++            template.getFields().forEach(field -> field.setTemplate(template));
++        }
++    }
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateRepository.java b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateRepository.java
+new file mode 100644
+index 0000000..85dc036
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/ExamTemplateRepository.java
+@@ -0,0 +1,9 @@
++package com.petsaas.backend.clinical;
++
++import java.util.List;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ExamTemplateRepository extends JpaRepository<ExamTemplate, Long> {
++    List<ExamTemplate> findBySpeciesIgnoreCase(String species);
++}
+diff --git a/backend/src/main/java/com/petsaas/backend/clinical/FieldType.java b/backend/src/main/java/com/petsaas/backend/clinical/FieldType.java
+new file mode 100644
+index 0000000..460f068
+--- /dev/null
++++ b/backend/src/main/java/com/petsaas/backend/clinical/FieldType.java
+@@ -0,0 +1,7 @@
++package com.petsaas.backend.clinical;
++
++public enum FieldType {
++    CHECKBOX,
++    DROPDOWN,
++    TEXT
++}

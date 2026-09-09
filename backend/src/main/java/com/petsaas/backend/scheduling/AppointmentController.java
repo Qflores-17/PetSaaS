@@ -1,7 +1,11 @@
-package com.petsaas.backend;
+package com.petsaas.backend.scheduling;
+
+import com.petsaas.backend.clinical.Pet;
+import com.petsaas.backend.clinical.PetRepository;
 
 import java.util.List;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -44,18 +48,40 @@ public class AppointmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Appointment createAppointment(@RequestBody Appointment appointment) {
         appointment.setPet(resolvePet(appointment.getPet()));
-        return appointmentRepository.save(appointment);
+
+        if (appointmentRepository.existsByPetIdAndScheduledAt(appointment.getPet().getId(), appointment.getScheduledAt())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
+        }
+
+        try {
+            return appointmentRepository.save(appointment);
+        } catch (DataIntegrityViolationException e) {
+            // Backstop for the rare case where two requests pass the check above at the same instant.
+            // The database's unique constraint is what actually prevents the double-write.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
+        }
     }
 
     @PutMapping("/{id}")
     public Appointment updateAppointment(@PathVariable Long id, @RequestBody Appointment updated) {
         Appointment appointment = getAppointment(id);
         appointment.setPet(resolvePet(updated.getPet()));
+
+        if (appointmentRepository.existsByPetIdAndScheduledAtAndIdNot(
+                appointment.getPet().getId(), updated.getScheduledAt(), id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
+        }
+
         appointment.setService(updated.getService());
         appointment.setScheduledAt(updated.getScheduledAt());
         appointment.setStatus(updated.getStatus());
         appointment.setNotes(updated.getNotes());
-        return appointmentRepository.save(appointment);
+
+        try {
+            return appointmentRepository.save(appointment);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This pet already has an appointment at that time");
+        }
     }
 
     @DeleteMapping("/{id}")
