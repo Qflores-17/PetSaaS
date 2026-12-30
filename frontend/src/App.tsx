@@ -45,6 +45,7 @@ function App() {
   const [medicalNotes, setMedicalNotes] = useState<MedicalNote[]>([])
   const [vaccinations, setVaccinations] = useState<Vaccination[]>([])
   const [loading, setLoading] = useState(true)
+  const [dataStatus, setDataStatus] = useState<'checking' | 'ready' | 'unavailable'>('checking')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
@@ -57,7 +58,7 @@ function App() {
   const [vaccinationForm, setVaccinationForm] = useState<VaccinationDraft>(emptyVaccination)
 
   const applyData = useCallback((data: [Customer[], Pet[], Appointment[], MedicalNote[], Vaccination[]]) => {
-    setCustomers(data[0]); setPets(data[1]); setAppointments(data[2]); setMedicalNotes(data[3]); setVaccinations(data[4])
+    setCustomers(data[0]); setPets(data[1]); setAppointments(data[2]); setMedicalNotes(data[3]); setVaccinations(data[4]); setDataStatus('ready')
   }, [])
 
   const fetchAll = useCallback(() => Promise.all([
@@ -67,13 +68,13 @@ function App() {
   ]), [])
 
   const loadData = useCallback(async () => {
-    try { setLoading(true); setError(''); applyData(await fetchAll()) }
-    catch (err) { setError(err instanceof Error ? err.message : 'Could not load your data') }
+    try { setLoading(true); setDataStatus('checking'); setError(''); applyData(await fetchAll()) }
+    catch (err) { setDataStatus('unavailable'); setError(err instanceof Error ? err.message : 'Could not load your data') }
     finally { setLoading(false) }
   }, [applyData, fetchAll])
 
   useEffect(() => {
-    fetchAll().then(applyData).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load your data')).finally(() => setLoading(false))
+    fetchAll().then(applyData).catch((err: unknown) => { setDataStatus('unavailable'); setError(err instanceof Error ? err.message : 'Could not load your data') }).finally(() => setLoading(false))
   }, [applyData, fetchAll])
 
   function flash(message: string) {
@@ -142,35 +143,48 @@ function App() {
   const petCount = (customerId: number) => pets.filter((pet) => pet.customer.id === customerId).length
 
   const addLabel = tab === 'customers' ? 'customer' : tab === 'pets' ? 'pet' : tab === 'appointments' ? 'appointment' : careView === 'notes' ? 'note' : 'vaccination'
+  const page = {
+    customers: { title: 'Client directory', subtitle: 'Manage client contact details and connected patients.', section: 'All clients' },
+    pets: { title: 'Patient directory', subtitle: 'Find patient profiles, species, breeds and linked owners.', section: 'All patients' },
+    appointments: { title: 'Appointment schedule', subtitle: 'Coordinate visits and track appointment status.', section: 'Scheduled visits' },
+    care: { title: 'Clinical care', subtitle: 'Review vaccination history, reminders and medical notes.', section: 'Care records' },
+    exams: { title: 'Exam documentation', subtitle: 'Complete structured examination templates for your patients.', section: 'Patient exam workspace' },
+  }[tab]
   const searchLabel = `Search ${tab === 'care' ? careView : tab}`
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#top" aria-label="PetSaaS home"><span className="brand-mark">P</span>PetSaaS</a>
-        <div className="status"><span /> Backend online</div>
-      </header>
-
-      <main id="top">
-        <section className="hero-copy">
-          <div><p className="eyebrow">PET CARE, ORGANIZED</p><h1>Everything your pet-care day needs.</h1><p className="subtitle">Clients, companions, appointments, and health reminders—kept calm, current, and easy to find.</p></div>
-          <div className="summary-stack">
-            <SummaryStat value={pets.length} label="pets in your care" tone="green" />
-            <SummaryStat value={upcomingCount} label="upcoming visits" tone="sand" />
-            <SummaryStat value={reminderCount} label="care reminders" tone="coral" />
-          </div>
-        </section>
-
-        <section className="workspace">
-          <div className="workspace-head">
-            <div className="tabs" role="tablist">
-              <TabButton active={tab === 'customers'} label="Customers" count={customers.length} onClick={() => switchTab('customers')} />
-              <TabButton active={tab === 'pets'} label="Pets" count={pets.length} onClick={() => switchTab('pets')} />
-              <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
-              <TabButton active={tab === 'care'} label="Care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
-              <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
+      <aside className="sidebar">
+        <a className="brand" href="#top" aria-label="PetSaaS home"><span className="brand-mark">P</span><span>PetSaaS<small>Veterinary EMR</small></span></a>
+        <div className="sidebar-context"><span className="context-mark">+</span><div><strong>Practice workspace</strong><small>Clinical records</small></div></div>
+        <p className="nav-caption">WORKSPACE</p>
+        <nav className="tabs" aria-label="Practice workspace">
+          <TabButton active={tab === 'customers'} label="Clients" count={customers.length} onClick={() => switchTab('customers')} />
+          <TabButton active={tab === 'pets'} label="Patients" count={pets.length} onClick={() => switchTab('pets')} />
+          <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
+          <TabButton active={tab === 'care'} label="Clinical care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
+          <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
+        </nav>
+        <div className="sidebar-bottom"><strong>Practice management</strong><small>Development workspace</small></div>
+      </aside>
+      <div className="app-content">
+        <header className="topbar">
+          <div className="breadcrumb">Workspace <span>/</span> <strong>{page.title}</strong></div>
+          <div className="topbar-actions"><button className="refresh-button" onClick={() => void loadData()} disabled={loading} title="Refresh records">↻ Refresh</button><div className={`status ${dataStatus}`}><span />{dataStatus === 'ready' ? 'Data connected' : dataStatus === 'checking' ? 'Connecting' : 'Data unavailable'}</div></div>
+        </header>
+        <main id="top">
+          <section className="hero-copy">
+            <div className="page-intro"><p className="eyebrow">VETERINARY PRACTICE</p><h1>{page.title}</h1><p className="subtitle">{page.subtitle}</p></div>
+            <div className="today-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+            <div className="summary-stack">
+              <SummaryStat value={customers.length} label="Clients" tone="slate" />
+              <SummaryStat value={pets.length} label="Patients" tone="green" />
+              <SummaryStat value={upcomingCount} label="Upcoming visits" tone="sand" />
+              <SummaryStat value={reminderCount} label="Care due soon" tone="coral" />
             </div>
-          </div>
+          </section>
+          <section className="workspace">
+            <div className="workspace-head"><div><p className="eyebrow">RECORDS</p><h2>{page.section}</h2></div></div>
 
           {tab !== 'exams' && <div className="tool-row">
             <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
@@ -203,7 +217,8 @@ function App() {
           </div>}
         </section>
       </main>
-      <footer className="page-footer">PetSaaS · Thoughtful tools for better pet care.</footer>
+        <footer className="page-footer">PetSaaS · Veterinary practice workspace</footer>
+      </div>
     </div>
   )
 
@@ -223,7 +238,7 @@ function RecordForm({ title, onClose, onSubmit, children }: { title: [string, st
 }
 
 function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
-  return <button className={active ? 'active' : ''} onClick={onClick}>{label} {count !== undefined && <b>{count}</b>}</button>
+  return <button className={active ? 'active' : ''} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{{ Clients: '▤', Patients: '♡', Schedule: '▦', 'Clinical care': '✚', Exams: '▧' }[label] || '•'}</span><span className="nav-label">{label}</span>{count !== undefined && <b>{count}</b>}</button>
 }
 
 function SummaryStat({ value, label, tone }: { value: number; label: string; tone: string }) {
