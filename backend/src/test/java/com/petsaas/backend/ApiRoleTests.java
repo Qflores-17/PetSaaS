@@ -1,6 +1,10 @@
 package com.petsaas.backend;
 
 import com.petsaas.backend.clinical.*;
+import com.petsaas.backend.clinic.*;
+import com.petsaas.backend.staff.*;
+import java.util.Set;
+import java.util.Optional;
 import com.petsaas.backend.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.*;
@@ -20,13 +25,21 @@ import static org.mockito.Mockito.*;
 class ApiRoleTests {
     @Autowired MockMvc mvc;
     @MockitoBean CustomerRepository customers;
+    @MockitoBean ClinicRepository clinics;
+
+    private StaffPrincipal principal(StaffRole role) {
+        Clinic clinic = mock(Clinic.class);
+        when(clinic.getId()).thenReturn(1L);
+        return new StaffPrincipal(new StaffAccount("role-test", "not-a-real-password",
+            clinic, Set.of(role), true));
+    }
     @MockitoBean MedicalNoteRepository notes;
     @MockitoBean PetRepository pets;
 
     @Test
     @WithMockUser(roles = "RECEPTIONIST")
     void receptionistCanReadCustomers() throws Exception {
-        mvc.perform(get("/api/customers"))
+        mvc.perform(get("/api/customers").with(user(principal(StaffRole.RECEPTIONIST))))
             .andExpect(status().isOk());
     }
 
@@ -56,10 +69,11 @@ class ApiRoleTests {
     @Test
     @WithMockUser(roles = "ADMIN")
     void adminCanDeleteCustomers() throws Exception {
-        when(customers.existsById(1L)).thenReturn(true);
-        mvc.perform(delete("/api/customers/1").with(csrf()))
+        Customer customer = new Customer();
+        when(customers.findByIdAndClinic_Id(1L, 1L)).thenReturn(Optional.of(customer));
+        mvc.perform(delete("/api/customers/1").with(user(principal(StaffRole.ADMIN))).with(csrf()))
             .andExpect(status().isNoContent());
-        verify(customers).deleteById(1L);
+        verify(customers).delete(customer);
     }
 
     @Test

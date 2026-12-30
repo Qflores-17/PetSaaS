@@ -17,7 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest(properties = {
-    "spring.datasource.url=jdbc:h2:mem:petsaas_staff_test",
+    "spring.datasource.url=jdbc:h2:mem:petsaas_staff_test;NON_KEYWORDS=VALUE",
     "spring.datasource.driver-class-name=org.h2.Driver",
     "spring.datasource.username=sa",
     "spring.datasource.password=",
@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
     "spring.jpa.hibernate.ddl-auto=create-drop",
     "spring.sql.init.mode=never"
 })
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(StaffUserDetailsService.class)
 class StaffAuthenticationTests {
     @Autowired ClinicRepository clinics;

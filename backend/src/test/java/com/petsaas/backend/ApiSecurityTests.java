@@ -1,6 +1,6 @@
 package com.petsaas.backend;
 
-import com.petsaas.backend.clinic.Clinic;
+import com.petsaas.backend.clinic.*;
 import com.petsaas.backend.clinical.*;
 import com.petsaas.backend.security.SecurityConfig;
 import com.petsaas.backend.staff.*;
@@ -26,6 +26,7 @@ class ApiSecurityTests {
     @Autowired MockMvc mvc;
     @Autowired PasswordEncoder encoder;
     @MockitoBean CustomerRepository repository;
+    @MockitoBean ClinicRepository clinics;
     @MockitoBean StaffAccountRepository accounts;
 
     @BeforeEach
@@ -59,5 +60,7 @@ class ApiSecurityTests {
     void authenticatedCustomersAreAllowed() throws Exception {
         mvc.perform(get("/api/customers").with(httpBasic("api-test", "only-for-tests")))
             .andExpect(status().isOk());
+        verify(repository).findAllByClinic_Id(1L);
+        verify(repository, never()).findAll();
     }
 }
