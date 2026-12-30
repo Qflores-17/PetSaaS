@@ -1,34 +1,85 @@
 # PetSaaS
 
-PetSaaS is a full-stack pet-care workspace for managing customers, pets, appointments, medical notes, and vaccination reminders in one calm, responsive interface.
+PetSaaS is a full-stack veterinary practice management prototype designed to bring customer records, patient information, scheduling, medical notes, and vaccination reminders into one responsive workspace.
 
-[![PetSaaS CI](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml/badge.svg)](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml)
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Qflores-17/PetSaaS)
+[![PetSaaS CI](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml)
 
 ![PetSaaS customer and care dashboard](docs/petsaas-dashboard.png)
 
-## What it does
+## Project highlights
 
-- Manage customer contact details
-- Add pets and connect them to their owners
-- Search customers, pets, appointments, and care records
-- Schedule visits and track their status
+- Manage customer contact information and pet profiles
+- Connect pets to their owners
+- Schedule appointments and track visit status
 - Record medical observations and care instructions
-- Track vaccination dates and surface overdue reminders
-- Adapt cleanly to desktop and mobile screens
+- Track vaccinations and upcoming care reminders
+- Search records through a responsive React interface
+- Use REST APIs to communicate with a PostgreSQL database
 
-## Technology
+## Security development
 
-- React 19, TypeScript, and Vite
-- Spring Boot 4 and Spring Data JPA
-- PostgreSQL
-- Docker multi-stage production build
-- GitHub Actions continuous integration
-- Render Blueprint deployment
+PetSaaS is being developed toward a multi-clinic architecture, where staff permissions and clinic ownership determine which records a user can access.
 
-## Run locally
+The [security feature branch](https://github.com/Qflores-17/PetSaaS/tree/security/clinic-isolation) currently includes:
 
-You need Node.js 22+, Java 21+, and PostgreSQL.
+- Spring Security authentication and authorization
+- Receptionist, veterinarian, and clinic administrator roles
+- Database-backed staff accounts with hashed passwords
+- Clinic-specific access controls for customers, pets, and appointments
+- Server-side validation of record ownership and pet-to-customer assignments
+- Double-booking protection and database uniqueness constraints
+- CSRF protection and deny-by-default endpoint authorization
+- **44 passing automated backend tests**, verified locally on an isolated test database
+
+These features are under development and have not been merged into the main demo. Clinical records, migration and account provisioning, and secure frontend login remain in progress.
+
+## Architecture
+
+```text
+React + TypeScript
+        |
+        v
+Spring Boot REST API
+        |
+        v
+Spring Security (feature branch)
+        |
+        v
+Controllers and Spring Data JPA
+        |
+        v
+PostgreSQL
+```
+
+## Technology stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite |
+| Backend | Java, Spring Boot 4 |
+| Data access | Spring Data JPA, Hibernate |
+| Database | PostgreSQL |
+| Security | Spring Security (feature branch) |
+| Testing | JUnit, Mockito, MockMvc, H2 (feature branch) |
+| CI/CD | GitHub Actions |
+| Deployment | Docker, Render Blueprint |
+
+## API overview
+
+| Resource | Endpoint |
+| --- | --- |
+| Health | `/api/health` |
+| Customers | `/api/customers` |
+| Pets | `/api/pets` |
+| Appointments | `/api/appointments` |
+| Medical notes | `/api/medical-notes` |
+| Vaccinations | `/api/vaccinations` |
+
+Pet-associated resources support optional filtering by `?petId=`. Pets support filtering by `?customerId=`.
+
+## Run the current demo locally
+
+Requirements: Node.js 22+, Java 21+, and PostgreSQL.
 
 Create a local PostgreSQL database named `petsaas`, then start the backend:
 
@@ -45,34 +96,49 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The API health check is available at [http://localhost:8080/api/health](http://localhost:8080/api/health).
+Open [http://localhost:5173](http://localhost:5173).
 
-Database settings can be overridden with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`.
+API health check: [http://localhost:8080/api/health](http://localhost:8080/api/health).
 
-## API
+Database configuration can be overridden with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`. Never commit real credentials.
 
-| Resource | Endpoint |
-| --- | --- |
-| Health | `/api/health` |
-| Customers | `/api/customers` |
-| Pets | `/api/pets` |
-| Appointments | `/api/appointments` |
-| Medical notes | `/api/medical-notes` |
-| Vaccinations | `/api/vaccinations` |
+Use fictional records for the demo. The security feature branch requires a separate database migration before running against an existing database.
 
-Pet-associated resources support optional filtering with `?petId=`. Pets support customer filtering with `?customerId=`.
+## Testing
 
-## Verification
+From the respective application directories:
 
 ```bash
-cd frontend && npm run lint && npm run build
-cd ../backend && ./mvnw test
+# Frontend
+npm run lint
+npm run build
+
+# Backend
+./mvnw test
 ```
 
-GitHub Actions runs both checks on every push and pull request.
+GitHub Actions runs frontend and backend checks on pushes and pull requests.
 
-## Deploy a live copy
+## Roadmap
 
-Click **Deploy to Render** above. The included Blueprint creates one Docker web service and one private PostgreSQL database. The production image builds the React frontend into the Spring Boot application, so the UI and API share one public URL.
+- [x] Customer and pet management
+- [x] Appointment scheduling and care records
+- [x] Staff authentication and role-based authorization (feature branch)
+- [x] Clinic isolation for customers, pets, and appointments (feature branch)
+- [ ] Clinic isolation for remaining clinical records and exam templates
+- [ ] PostgreSQL schema migrations and staff account provisioning
+- [ ] Secure React login and role-aware navigation
+- [ ] Two-clinic demonstration with fictional data
+- [ ] Production readiness and deployment
 
-Render will ask you to connect this GitHub repository and confirm the services before the first deployment.
+## Demo deployment
+
+The included Render Blueprint and Docker build support deployment of the current prototype. The React frontend is bundled into the Spring Boot application so the UI and API can share a URL.
+
+[Deploy the prototype to Render](https://render.com/deploy?repo=https://github.com/Qflores-17/PetSaaS)
+
+This is a portfolio prototype, not a production veterinary records system. Do not use it for real customer or patient information until the security and deployment work is complete.
+
+## Developer
+
+**Q. Flores** · [GitHub](https://github.com/Qflores-17)
