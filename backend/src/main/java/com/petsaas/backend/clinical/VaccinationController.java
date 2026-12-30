@@ -1,77 +1,73 @@
 package com.petsaas.backend.clinical;
 
+import com.petsaas.backend.staff.StaffPrincipal;
 import java.util.List;
-
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import static com.petsaas.backend.security.ClinicAccess.requireClinicId;
 
 @RestController
 @RequestMapping("/api/vaccinations")
 @CrossOrigin(origins = "${APP_CORS_ORIGIN:http://localhost:5173}")
 public class VaccinationController {
-
-    private final VaccinationRepository vaccinationRepository;
+    private final VaccinationRepository repository;
     private final PetRepository petRepository;
 
-    public VaccinationController(VaccinationRepository vaccinationRepository, PetRepository petRepository) {
-        this.vaccinationRepository = vaccinationRepository;
+    public VaccinationController(VaccinationRepository repository, PetRepository petRepository) {
+        this.repository = repository;
         this.petRepository = petRepository;
     }
 
     @GetMapping
-    public List<Vaccination> getAllVaccinations(@RequestParam(required = false) Long petId) {
-        return petId == null ? vaccinationRepository.findAll() : vaccinationRepository.findByPetId(petId);
+    public List<Vaccination> getAllVaccinations(@RequestParam(required = false) Long petId,
+                                       @AuthenticationPrincipal StaffPrincipal staff) {
+        Long clinicId = requireClinicId(staff);
+        return petId == null ? repository.findAllByPet_Customer_Clinic_Id(clinicId)
+            : repository.findAllByPet_IdAndPet_Customer_Clinic_Id(petId, clinicId);
+    }
+
+    private Vaccination findScoped(Long id, Long clinicId) {
+        return repository.findByIdAndPet_Customer_Clinic_Id(id, clinicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vaccination not found"));
     }
 
     @GetMapping("/{id}")
-    public Vaccination getVaccination(@PathVariable Long id) {
-        return vaccinationRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vaccination not found"));
+    public Vaccination getVaccination(@PathVariable Long id, @AuthenticationPrincipal StaffPrincipal staff) {
+        return findScoped(id, requireClinicId(staff));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Vaccination createVaccination(@RequestBody Vaccination vaccination) {
-        vaccination.setPet(resolvePet(vaccination.getPet()));
-        return vaccinationRepository.save(vaccination);
+    @Transactional
+    public Vaccination createVaccination(@RequestBody Vaccination incoming, @AuthenticationPrincipal StaffPrincipal staff) {
+        Vaccination record = new Vaccination();
+        copyFields(record, incoming, requireClinicId(staff));
+        return repository.save(record);
     }
 
     @PutMapping("/{id}")
-    public Vaccination updateVaccination(@PathVariable Long id, @RequestBody Vaccination updated) {
-        Vaccination vaccination = getVaccination(id);
-        vaccination.setPet(resolvePet(updated.getPet()));
-        vaccination.setVaccineName(updated.getVaccineName());
-        vaccination.setAdministeredDate(updated.getAdministeredDate());
-        vaccination.setDueDate(updated.getDueDate());
-        vaccination.setStatus(updated.getStatus());
-        return vaccinationRepository.save(vaccination);
+    @Transactional
+    public Vaccination updateVaccination(@PathVariable Long id, @RequestBody Vaccination incoming,
+                                @AuthenticationPrincipal StaffPrincipal staff) {
+        Long clinicId = requireClinicId(staff);
+        Vaccination record = findScoped(id, clinicId);
+        copyFields(record, incoming, clinicId);
+        return repository.save(record);
     }
 
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteVaccination(@PathVariable Long id) {
-        if (!vaccinationRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Vaccination not found");
-        }
-        vaccinationRepository.deleteById(id);
-    }
-
-    private Pet resolvePet(Pet pet) {
-        if (pet == null || pet.getId() == null) {
+    private void copyFields(Vaccination target, Vaccination source, Long clinicId) {
+        if (source.getPet() == null || source.getPet().getId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A pet id is required");
         }
-        return petRepository.findById(pet.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pet not found"));
+        Pet pet = petRepository.findByIdAndCustomer_Clinic_Id(source.getPet().getId(), clinicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet not found"));
+        target.setPet(pet);
+        target.setVaccineName(source.getVaccineName());
+        target.setAdministeredDate(source.getAdministeredDate());
+        target.setDueDate(source.getDueDate());
+        target.setStatus(source.getStatus());
     }
 }
