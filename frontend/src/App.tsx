@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import './App.css'
+import { API, request } from './api'
+import ExamsPanel from './ExamsPanel'
 
-const API = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:8080/api' : '/api')
-
-type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
-type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
+export type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
+export type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
 type Appointment = { id: number; pet: Pet; service: string; scheduledAt: string; status: string; notes: string }
 type MedicalNote = { id: number; pet: Pet; title: string; description: string; recordedAt: string }
 type Vaccination = { id: number; pet: Pet; vaccineName: string; administeredDate: string; dueDate: string; status: string }
-type Tab = 'customers' | 'pets' | 'appointments' | 'care'
+type Tab = 'customers' | 'pets' | 'appointments' | 'care' | 'exams'
 type CareView = 'notes' | 'vaccinations'
 
 type CustomerDraft = Omit<Customer, 'id'>
@@ -23,15 +23,6 @@ const emptyPet: PetDraft = { name: '', species: '', breed: '', dateOfBirth: '', 
 const emptyAppointment: AppointmentDraft = { petId: '', service: '', scheduledAt: '', status: 'SCHEDULED', notes: '' }
 const emptyNote: NoteDraft = { petId: '', title: '', description: '', recordedAt: today() }
 const emptyVaccination: VaccinationDraft = { petId: '', vaccineName: '', administeredDate: '', dueDate: '', status: 'DUE' }
-
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null)
-    throw new Error(body?.message || `Request failed (${response.status})`)
-  }
-  return response.status === 204 ? (undefined as T) : response.json()
-}
 
 function formatDate(value: string, includeTime = false) {
   if (!value) return 'Not set'
@@ -177,19 +168,22 @@ function App() {
               <TabButton active={tab === 'pets'} label="Pets" count={pets.length} onClick={() => switchTab('pets')} />
               <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
               <TabButton active={tab === 'care'} label="Care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
+              <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
             </div>
           </div>
 
-          <div className="tool-row">
+          {tab !== 'exams' && <div className="tool-row">
             <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
             <button className="primary add-button" onClick={openNew}>＋ Add {addLabel}</button>
-          </div>
+          </div>}
 
           {tab === 'care' && <div className="segmented"><button className={careView === 'vaccinations' ? 'active' : ''} onClick={() => { setCareView('vaccinations'); setShowForm(false) }}>Vaccinations <b>{vaccinations.length}</b></button><button className={careView === 'notes' ? 'active' : ''} onClick={() => { setCareView('notes'); setShowForm(false) }}>Medical notes <b>{medicalNotes.length}</b></button></div>}
           {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')}>×</button></div>}
           {notice && <div className="notice">✓ {notice}</div>}
 
-          {showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
+          {tab === 'exams' && <ExamsPanel pets={pets} />}
+
+          {tab !== 'exams' && showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
             {tab === 'customers' && <CustomerFields value={customerForm} onChange={setCustomerForm} />}
             {tab === 'pets' && <PetFields value={petForm} customers={customers} onChange={setPetForm} />}
             {tab === 'appointments' && <AppointmentFields value={appointmentForm} pets={pets} onChange={setAppointmentForm} />}
@@ -228,8 +222,8 @@ function RecordForm({ title, onClose, onSubmit, children }: { title: [string, st
   return <form className="record-form" onSubmit={onSubmit}><div className="form-title"><div><p>{title[0]}</p><h2>{title[1]}</h2></div><button type="button" className="icon-button" onClick={onClose} aria-label="Close form">×</button></div>{children}</form>
 }
 
-function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count: number; onClick: () => void }) {
-  return <button className={active ? 'active' : ''} onClick={onClick}>{label} <b>{count}</b></button>
+function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
+  return <button className={active ? 'active' : ''} onClick={onClick}>{label} {count !== undefined && <b>{count}</b>}</button>
 }
 
 function SummaryStat({ value, label, tone }: { value: number; label: string; tone: string }) {
