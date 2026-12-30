@@ -258,7 +258,7 @@ function PetFields({ value, customers, onChange }: { value: PetDraft; customers:
 }
 
 function AppointmentFields({ value, pets, onChange }: { value: AppointmentDraft; pets: Pet[]; onChange: (value: AppointmentDraft) => void }) {
-  return <div className="form-grid"><PetSelect value={value.petId} pets={pets} onChange={(petId) => onChange({ ...value, petId })} /><label>Service<input required placeholder="Wellness exam, grooming…" value={value.service} onChange={(event) => onChange({ ...value, service: event.target.value })} /></label><label>Date and time<input required type="datetime-local" value={value.scheduledAt} onChange={(event) => onChange({ ...value, scheduledAt: event.target.value })} /></label><label>Status<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value })}><option value="SCHEDULED">Scheduled</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label><label className="wide">Visit notes<textarea rows={3} placeholder="Anything the team should know…" value={value.notes} onChange={(event) => onChange({ ...value, notes: event.target.value })} /></label></div>
+  return <div className="form-grid"><PetSelect value={value.petId} pets={pets} onChange={(petId) => onChange({ ...value, petId })} /><label>Service<input required placeholder="Wellness exam, grooming…" value={value.service} onChange={(event) => onChange({ ...value, service: event.target.value })} /></label><label>Date and time<input required type="datetime-local" value={value.scheduledAt} onChange={(event) => onChange({ ...value, scheduledAt: event.target.value })} /></label><label>Status<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value })}><option value="SCHEDULED">Scheduled</option><option value="CHECKED_IN">Checked in</option><option value="NO_SHOW">No show</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label><label className="wide">Visit notes<textarea rows={3} placeholder="Anything the team should know…" value={value.notes} onChange={(event) => onChange({ ...value, notes: event.target.value })} /></label></div>
 }
 
 function NoteFields({ value, pets, onChange }: { value: NoteDraft; pets: Pet[]; onChange: (value: NoteDraft) => void }) {
@@ -284,8 +284,50 @@ function PetGrid({ items, onEdit, onDelete, onAdd, search }: { items: Pet[]; onE
 }
 
 function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Appointment[]; onEdit: (item: Appointment) => void; onDelete: (item: Appointment) => void; onAdd: () => void; search: string }) {
-  if (!items.length) return <EmptyState title={search ? 'No appointments found' : 'Your schedule is clear'} description={search ? 'Try another service, pet, owner, or status.' : 'Schedule a visit and it will appear here in date order.'} onAdd={search ? undefined : onAdd} label="Add an appointment" icon="◇" />
-  return <div className="timeline-list">{items.map((item) => { const date = new Date(item.scheduledAt); return <article className="timeline-item" key={item.id}><div className="date-tile"><span>{date.toLocaleDateString(undefined, { month: 'short' })}</span><strong>{date.getDate()}</strong><small>{date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</small></div><div className="timeline-copy"><div><span className={`pill ${item.status.toLowerCase()}`}>{prettyStatus(item.status)}</span><h2>{item.service}</h2><p><b>{item.pet.name}</b> · {item.pet.customer.firstName} {item.pet.customer.lastName}</p>{item.notes && <small>{item.notes}</small>}</div><CardActions editLabel={`Edit ${item.service}`} deleteLabel={`Delete ${item.service}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div></article> })}</div>
+  const [mode, setMode] = useState<'day' | 'week' | 'list'>('day')
+  const [selected, setSelected] = useState(() => new Date())
+  const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+  const offsetDay = (date: Date, offset: number) => { const next = new Date(date); next.setDate(next.getDate() + offset); return next }
+  const weekStart = offsetDay(selected, -((selected.getDay() + 6) % 7))
+  const weekDays = Array.from({ length: 7 }, (_, index) => offsetDay(weekStart, index))
+  const appointmentsFor = (date: Date) => items.filter(item => dayKey(new Date(item.scheduledAt)) === dayKey(date))
+  const visible = mode === 'list' ? items : appointmentsFor(selected)
+  const timeLabel = (item: Appointment) => new Date(item.scheduledAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const ownerLabel = (item: Appointment) => `${item.pet.customer.firstName} ${item.pet.customer.lastName}`
+  const rangeLabel = mode === 'week' ? `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : selected.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+
+  return <section className="schedule-desk" aria-label="Appointment desk">
+    <div className="schedule-toolbar">
+      <div><p className="eyebrow">SCHEDULING DESK</p><h3>{mode === 'list' ? 'All appointments' : rangeLabel}</h3></div>
+      <div className="schedule-tools">
+        <div className="schedule-view" role="group" aria-label="Schedule view">
+          {(['day', 'week', 'list'] as const).map(view => <button key={view} aria-pressed={mode === view} className={mode === view ? 'active' : ''} onClick={() => setMode(view)}>{view === 'list' ? 'All' : view === 'day' ? 'Day' : 'Week'}</button>)}
+        </div>
+        {mode !== 'list' && <div className="schedule-date-controls">
+          <button onClick={() => setSelected(previous => offsetDay(previous, mode === 'week' ? -7 : -1))} aria-label="Previous period">‹</button>
+          <button onClick={() => setSelected(new Date())}>Today</button>
+          <button onClick={() => setSelected(previous => offsetDay(previous, mode === 'week' ? 7 : 1))} aria-label="Next period">›</button>
+          <input type="date" aria-label="Choose appointment date" value={dayKey(selected)} onChange={event => { if (event.target.value) setSelected(new Date(`${event.target.value}T00:00:00`)) }} />
+        </div>}
+      </div>
+    </div>
+    {mode === 'week' ? <div className="schedule-week">
+      {weekDays.map(date => <div key={dayKey(date)} className={`week-day ${dayKey(date) === dayKey(new Date()) ? 'current-day' : ''}`}>
+        <div className="day-heading"><span>{date.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{date.getDate()}</strong></div>
+        {appointmentsFor(date).length === 0 && <span className="week-empty">No visits</span>}
+        {appointmentsFor(date).map(item => <button key={item.id} className="week-appointment" onClick={() => onEdit(item)}><small>{timeLabel(item)}</small><strong>{item.pet.name}</strong><span>{item.service}</span><span className={`pill ${item.status.toLowerCase()}`}>{prettyStatus(item.status)}</span></button>)}
+      </div>)}
+    </div> : visible.length ? <div className="schedule-table-wrap"><table className="schedule-table">
+      <thead><tr><th>{mode === 'list' ? 'Date / time' : 'Time'}</th><th>Patient</th><th>Client / owner</th><th>Visit type</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>{visible.map(item => <tr key={item.id}>
+        <td><strong>{timeLabel(item)}</strong>{mode === 'list' && <small>{new Date(item.scheduledAt).toLocaleDateString()}</small>}</td>
+        <td><strong>{item.pet.name}</strong><small>{item.pet.species}</small></td>
+        <td>{ownerLabel(item)}</td><td>{item.service}</td>
+        <td><span className={`pill ${item.status.toLowerCase()}`}>{prettyStatus(item.status)}</span></td>
+        <td><div className="schedule-row-actions"><button onClick={() => onEdit(item)}>Open</button><button className="danger" aria-label={`Delete ${item.service} for ${item.pet.name}`} onClick={() => onDelete(item)}>×</button></div></td>
+      </tr>)}</tbody>
+    </table></div> : <EmptyState title={search ? 'No matching visits' : 'No visits in this view'} description={search ? 'Try a different search or date.' : 'Choose another date or schedule a new visit.'} onAdd={search ? undefined : onAdd} label="Schedule appointment" icon="◇" />}
+  </section>
 }
 
 function NoteList({ items, onEdit, onDelete, onAdd, search }: { items: MedicalNote[]; onEdit: (item: MedicalNote) => void; onDelete: (item: MedicalNote) => void; onAdd: () => void; search: string }) {
