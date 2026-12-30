@@ -1,26 +1,19 @@
 package com.petsaas.backend.clinical;
 
+import com.petsaas.backend.staff.StaffPrincipal;
 import java.util.List;
-
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+
+import static com.petsaas.backend.security.ClinicAccess.requireClinicId;
 
 @RestController
 @RequestMapping("/api/pets")
 @CrossOrigin(origins = "${APP_CORS_ORIGIN:http://localhost:5173}")
 public class PetController {
-
     private final PetRepository petRepository;
     private final CustomerRepository customerRepository;
 
@@ -30,49 +23,60 @@ public class PetController {
     }
 
     @GetMapping
-    public List<Pet> getAllPets(@RequestParam(required = false) Long customerId) {
-        return customerId == null ? petRepository.findAll() : petRepository.findByCustomerId(customerId);
+    public List<Pet> getAllPets(@RequestParam(required = false) Long customerId,
+                               @AuthenticationPrincipal StaffPrincipal staff) {
+        Long clinicId = requireClinicId(staff);
+        return customerId == null
+            ? petRepository.findAllByCustomer_Clinic_Id(clinicId)
+            : petRepository.findAllByCustomer_IdAndCustomer_Clinic_Id(customerId, clinicId);
+    }
+
+    private Pet findScoped(Long id, Long clinicId) {
+        return petRepository.findByIdAndCustomer_Clinic_Id(id, clinicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet not found"));
     }
 
     @GetMapping("/{id}")
-    public Pet getPet(@PathVariable Long id) {
-        return petRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet not found"));
+    public Pet getPet(@PathVariable Long id, @AuthenticationPrincipal StaffPrincipal staff) {
+        return findScoped(id, requireClinicId(staff));
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Pet createPet(@RequestBody Pet pet) {
-        pet.setCustomer(resolveCustomer(pet));
+    @Transactional
+    public Pet createPet(@RequestBody Pet incoming, @AuthenticationPrincipal StaffPrincipal staff) {
+        Pet pet = new Pet();
+        copyFields(pet, incoming, requireClinicId(staff));
         return petRepository.save(pet);
     }
 
     @PutMapping("/{id}")
-    public Pet updatePet(@PathVariable Long id, @RequestBody Pet updated) {
-        Pet pet = getPet(id);
-        pet.setName(updated.getName());
-        pet.setSpecies(updated.getSpecies());
-        pet.setBreed(updated.getBreed());
-        pet.setDateOfBirth(updated.getDateOfBirth());
-        pet.setCustomer(resolveCustomer(updated));
+    @Transactional
+    public Pet updatePet(@PathVariable Long id, @RequestBody Pet updated,
+                         @AuthenticationPrincipal StaffPrincipal staff) {
+        Long clinicId = requireClinicId(staff);
+        Pet pet = findScoped(id, clinicId);
+        copyFields(pet, updated, clinicId);
         return petRepository.save(pet);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deletePet(@PathVariable Long id) {
-        if (!petRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pet not found");
-        }
-        petRepository.deleteById(id);
+    @Transactional
+    public void deletePet(@PathVariable Long id, @AuthenticationPrincipal StaffPrincipal staff) {
+        petRepository.delete(findScoped(id, requireClinicId(staff)));
     }
 
-    private Customer resolveCustomer(Pet pet) {
-        if (pet.getCustomer() == null || pet.getCustomer().getId() == null) {
+    private void copyFields(Pet target, Pet incoming, Long clinicId) {
+        if (incoming.getCustomer() == null || incoming.getCustomer().getId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A customer id is required");
         }
-
-        return customerRepository.findById(pet.getCustomer().getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Customer not found"));
+        Customer customer = customerRepository.findByIdAndClinic_Id(incoming.getCustomer().getId(), clinicId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Customer not found"));
+        target.setName(incoming.getName());
+        target.setSpecies(incoming.getSpecies());
+        target.setBreed(incoming.getBreed());
+        target.setDateOfBirth(incoming.getDateOfBirth());
+        target.setCustomer(customer);
     }
 }

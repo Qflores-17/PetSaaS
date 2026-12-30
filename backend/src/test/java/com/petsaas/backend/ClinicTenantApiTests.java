@@ -33,16 +33,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @AutoConfigureMockMvc
 @Transactional
-class CustomerTenantApiTests {
+class ClinicTenantApiTests {
     @Autowired MockMvc mvc;
     @Autowired DataSource dataSource;
     @Autowired ClinicRepository clinics;
     @Autowired CustomerRepository customers;
+    @Autowired PetRepository pets;
     @Autowired StaffAccountRepository accounts;
     @Autowired PasswordEncoder encoder;
     private static final String PW = "fictional-test-password";
     private Clinic clinicA, clinicB;
     private Customer customerA, customerB;
+    private Pet petA, petB;
 
     @BeforeEach
     void setup() throws Exception {
@@ -57,6 +59,10 @@ class CustomerTenantApiTests {
         customerB.setClinic(clinicB);
         customers.saveAndFlush(customerA);
         customers.saveAndFlush(customerB);
+        petA = new Pet(); petA.setName("Pet A"); petA.setCustomer(customerA);
+        petB = new Pet(); petB.setName("Pet B"); petB.setCustomer(customerB);
+        pets.saveAndFlush(petA);
+        pets.saveAndFlush(petB);
         accounts.saveAndFlush(new StaffAccount("a-reception", encoder.encode(PW), clinicA,
             Set.of(StaffRole.RECEPTIONIST), true));
         accounts.saveAndFlush(new StaffAccount("b-reception", encoder.encode(PW), clinicB,
@@ -120,5 +126,50 @@ class CustomerTenantApiTests {
     void roleWithoutClinicIsDenied() throws Exception {
         mvc.perform(get("/api/customers").with(user("unbound").roles("RECEPTIONIST")))
             .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void petListOnlyIncludesOwnClinic() throws Exception {
+        mvc.perform(get("/api/pets").with(httpBasic("a-reception", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].name").value("Pet A"));
+    }
+
+    @Test
+    void petFilterCannotRevealOtherClinic() throws Exception {
+        mvc.perform(get("/api/pets").param("customerId", customerB.getId().toString())
+            .with(httpBasic("a-reception", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void crossClinicPetReadIsHidden() throws Exception {
+        mvc.perform(get("/api/pets/{id}", petB.getId()).with(httpBasic("a-reception", PW)))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void petCannotTransferToOtherClinicCustomer() throws Exception {
+        mvc.perform(put("/api/pets/{id}", petA.getId()).with(csrf())
+            .with(httpBasic("a-reception", PW)).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"Transferred\",\"customer\":{\"id\":" + customerB.getId() + "}}"))
+            .andExpect(status().isNotFound());
+        assertEquals(customerA.getId(), pets.findById(petA.getId()).orElseThrow().getCustomer().getId());
+    }
+
+    @Test
+    void crossClinicPetCreationIsBlocked() throws Exception {
+        mvc.perform(post("/api/pets").with(csrf()).with(httpBasic("a-reception", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"New Pet\",\"customer\":{\"id\":" + customerB.getId() + "}}"))
+            .andExpect(status().isNotFound());
+        assertEquals(1, pets.findAllByCustomer_Clinic_Id(clinicB.getId()).size());
+    }
+
+    @Test
+    void adminCannotDeleteOtherClinicPet() throws Exception {
+        mvc.perform(delete("/api/pets/{id}", petB.getId()).with(csrf())
+            .with(httpBasic("a-admin", PW))).andExpect(status().isNotFound());
+        assertTrue(pets.existsById(petB.getId()));
     }
 }
