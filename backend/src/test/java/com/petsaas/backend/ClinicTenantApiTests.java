@@ -3,6 +3,8 @@ package com.petsaas.backend;
 import com.petsaas.backend.clinic.*;
 import com.petsaas.backend.clinical.*;
 import com.petsaas.backend.staff.*;
+import com.petsaas.backend.scheduling.*;
+import java.time.LocalDateTime;
 import javax.sql.DataSource;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,12 +41,14 @@ class ClinicTenantApiTests {
     @Autowired ClinicRepository clinics;
     @Autowired CustomerRepository customers;
     @Autowired PetRepository pets;
+    @Autowired AppointmentRepository appointments;
     @Autowired StaffAccountRepository accounts;
     @Autowired PasswordEncoder encoder;
     private static final String PW = "fictional-test-password";
     private Clinic clinicA, clinicB;
     private Customer customerA, customerB;
     private Pet petA, petB;
+    private Appointment appointmentA, appointmentB;
 
     @BeforeEach
     void setup() throws Exception {
@@ -63,6 +67,14 @@ class ClinicTenantApiTests {
         petB = new Pet(); petB.setName("Pet B"); petB.setCustomer(customerB);
         pets.saveAndFlush(petA);
         pets.saveAndFlush(petB);
+        appointmentA = new Appointment(); appointmentA.setPet(petA);
+        appointmentA.setScheduledAt(LocalDateTime.parse("2027-01-15T10:00:00"));
+        appointmentA.setService("Clinic A appointment");
+        appointmentB = new Appointment(); appointmentB.setPet(petB);
+        appointmentB.setScheduledAt(LocalDateTime.parse("2027-01-15T10:00:00"));
+        appointmentB.setService("Clinic B appointment");
+        appointments.saveAndFlush(appointmentA);
+        appointments.saveAndFlush(appointmentB);
         accounts.saveAndFlush(new StaffAccount("a-reception", encoder.encode(PW), clinicA,
             Set.of(StaffRole.RECEPTIONIST), true));
         accounts.saveAndFlush(new StaffAccount("b-reception", encoder.encode(PW), clinicB,
@@ -171,5 +183,70 @@ class ClinicTenantApiTests {
         mvc.perform(delete("/api/pets/{id}", petB.getId()).with(csrf())
             .with(httpBasic("a-admin", PW))).andExpect(status().isNotFound());
         assertTrue(pets.existsById(petB.getId()));
+    }
+
+    @Test
+    void appointmentListOnlyIncludesOwnClinic() throws Exception {
+        mvc.perform(get("/api/appointments").with(httpBasic("a-reception", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].service").value("Clinic A appointment"));
+    }
+
+    @Test
+    void appointmentFilterCannotExposeOtherClinic() throws Exception {
+        mvc.perform(get("/api/appointments").param("petId", petB.getId().toString())
+            .with(httpBasic("a-reception", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void crossClinicAppointmentReadIsHidden() throws Exception {
+        mvc.perform(get("/api/appointments/{id}", appointmentB.getId())
+            .with(httpBasic("a-reception", PW))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void crossClinicAppointmentCreationIsBlocked() throws Exception {
+        mvc.perform(post("/api/appointments").with(csrf()).with(httpBasic("a-reception", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(appointmentJson(petB.getId(), "2027-01-15T11:00:00")))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void appointmentCannotBeMovedToOtherClinicPet() throws Exception {
+        mvc.perform(put("/api/appointments/{id}", appointmentA.getId()).with(csrf())
+            .with(httpBasic("a-reception", PW)).contentType(MediaType.APPLICATION_JSON)
+            .content(appointmentJson(petB.getId(), "2027-01-15T11:00:00")))
+            .andExpect(status().isNotFound());
+        assertEquals(petA.getId(), appointments.findById(appointmentA.getId()).orElseThrow().getPet().getId());
+    }
+
+    @Test
+    void adminCannotDeleteOtherClinicAppointment() throws Exception {
+        mvc.perform(delete("/api/appointments/{id}", appointmentB.getId()).with(csrf())
+            .with(httpBasic("a-admin", PW))).andExpect(status().isNotFound());
+        assertTrue(appointments.existsById(appointmentB.getId()));
+    }
+
+    @Test
+    void duplicateAppointmentReturnsConflict() throws Exception {
+        mvc.perform(post("/api/appointments").with(csrf()).with(httpBasic("a-reception", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(appointmentJson(petA.getId(), "2027-01-15T10:00:00")))
+            .andExpect(status().isConflict());
+    }
+
+    @Test
+    void sameClinicAppointmentCanBeBooked() throws Exception {
+        mvc.perform(post("/api/appointments").with(csrf()).with(httpBasic("a-reception", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(appointmentJson(petA.getId(), "2027-01-15T11:00:00")))
+            .andExpect(status().isCreated());
+        assertEquals(2, appointments.findAllByPet_Customer_Clinic_Id(clinicA.getId()).size());
+    }
+
+    private String appointmentJson(Long petId, String time) {
+        return "{\"pet\":{\"id\":" + petId + "},\"scheduledAt\":\"" + time + "\",\"service\":\"Wellness exam\"}";
     }
 }

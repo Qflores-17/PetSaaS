@@ -11,6 +11,7 @@ import com.petsaas.backend.clinical.VaccinationRepository;
 import com.petsaas.backend.scheduling.Appointment;
 import com.petsaas.backend.scheduling.AppointmentController;
 import com.petsaas.backend.scheduling.AppointmentRepository;
+import com.petsaas.backend.staff.StaffPrincipal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -36,6 +37,8 @@ class CareControllerTests {
         AppointmentRepository appointmentRepository = mock(AppointmentRepository.class);
         PetRepository petRepository = mock(PetRepository.class);
         AppointmentController controller = new AppointmentController(appointmentRepository, petRepository);
+        StaffPrincipal staff = mock(StaffPrincipal.class);
+        when(staff.getClinicId()).thenReturn(1L);
 
         Appointment existing = withId(new Appointment(), 7L);
         Appointment updated = withId(new Appointment(), 99L);
@@ -48,18 +51,18 @@ class CareControllerTests {
         updated.setStatus("scheduled");
         updated.setNotes("First visit");
 
-        when(appointmentRepository.findById(7L)).thenReturn(Optional.of(existing));
-        when(petRepository.findById(4L)).thenReturn(Optional.of(persistedPet));
-        when(appointmentRepository.save(existing)).thenReturn(existing);
+        when(appointmentRepository.findByIdAndPet_Customer_Clinic_Id(7L, 1L)).thenReturn(Optional.of(existing));
+        when(petRepository.findByIdAndCustomer_Clinic_Id(4L, 1L)).thenReturn(Optional.of(persistedPet));
+        when(appointmentRepository.saveAndFlush(existing)).thenReturn(existing);
 
-        Appointment result = controller.updateAppointment(7L, updated);
+        Appointment result = controller.updateAppointment(7L, updated, staff);
 
         assertSame(existing, result);
         assertEquals(7L, result.getId());
         assertSame(persistedPet, result.getPet());
         assertEquals("Wellness exam", result.getService());
         assertEquals(scheduledAt, result.getScheduledAt());
-        verify(appointmentRepository).save(existing);
+        verify(appointmentRepository).saveAndFlush(existing);
     }
 
     @Test
