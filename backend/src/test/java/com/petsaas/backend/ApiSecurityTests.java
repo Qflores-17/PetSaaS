@@ -17,7 +17,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 @WebMvcTest(controllers = {HealthController.class, CustomerController.class},
     properties = {"spring.security.user.name=api-test",
-                  "spring.security.user.password=only-for-tests"})
+                  "spring.security.user.password=only-for-tests",
+                  "spring.security.user.roles=RECEPTIONIST"})
 @Import(SecurityConfig.class)
 class ApiSecurityTests {
     @Autowired
