@@ -1,3 +1,4 @@
+import AppointmentFinderPreview from './AppointmentFinderPreview'
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import './App.css'
 import { API, request } from './api'
@@ -73,6 +74,7 @@ function App() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [search, setSearch] = useState('')
+  const [clientFilterId, setClientFilterId] = useState<number | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [customerForm, setCustomerForm] = useState<CustomerDraft>(emptyCustomer)
@@ -107,14 +109,21 @@ function App() {
   }
 
   function switchTab(next: Tab) {
-    setTab(next); setShowForm(false); setEditingId(null); setSearch(''); setError('')
+    setTab(next); setShowForm(false); setEditingId(null); setSearch(''); setError(''); setClientFilterId(null)
+  }
+
+  function openClientPatients(client: Customer) {
+    switchTab('pets'); setClientFilterId(client.id)
+  }
+  function openPatientOwner(client: Customer) {
+    switchTab('customers'); setClientFilterId(client.id)
   }
 
   function openNew() {
     const firstPet = pets[0]?.id.toString() || ''
     setEditingId(null); setShowForm(true); setError('')
     setCustomerForm(emptyCustomer)
-    setPetForm({ ...emptyPet, petOwnerId: customers[0]?.id.toString() || '' })
+    setPetForm({ ...emptyPet, petOwnerId: clientFilterId?.toString() || customers[0]?.id.toString() || '' })
     setAppointmentForm({ ...emptyAppointment, petId: firstPet })
     setNoteForm({ ...emptyNote, recordedAt: today(), petId: firstPet })
     setVaccinationForm({ ...emptyVaccination, petId: firstPet })
@@ -152,8 +161,9 @@ function App() {
 
   const query = search.trim().toLowerCase()
   const matches = (...values: Array<string | undefined | null>) => !query || values.some((value) => value?.toLowerCase().includes(query))
-  const filteredCustomers = customers.filter((item) => matches(item.firstName, item.lastName, item.email, item.phone))
-  const filteredPets = pets.filter((item) => matches(item.name, item.species, item.breed, item.customer.firstName, item.customer.lastName))
+  const selectedClient = customers.find(item => item.id === clientFilterId)
+  const filteredCustomers = customers.filter((item) => (clientFilterId === null || item.id === clientFilterId) && matches(item.firstName, item.lastName, `${item.firstName} ${item.lastName}`, item.email, item.phone))
+  const filteredPets = pets.filter((item) => (clientFilterId === null || item.customer.id === clientFilterId) && matches(item.name, item.species, item.breed, item.customer.firstName, item.customer.lastName))
   const filteredAppointments = appointments.filter((item) => matches(item.service, item.status, item.pet.name, item.pet.customer.firstName, item.pet.customer.lastName))
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))
   const filteredNotes = medicalNotes.filter((item) => matches(item.title, item.description, item.pet.name)).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
@@ -184,15 +194,17 @@ function App() {
       <aside className="sidebar">
         <a className="brand" href="#top" aria-label="PetSaaS home" onClick={() => switchTab('overview')}><span className="brand-mark">P</span><span>PetSaaS<small>Veterinary EMR</small></span></a>
         <div className="sidebar-context"><span className="context-mark">+</span><div><strong>Practice workspace</strong><small>Clinical records</small></div></div>
-        <p className="nav-caption">WORKSPACE</p>
         <nav className="tabs" aria-label="Practice workspace">
           <TabButton active={tab === 'overview'} label="Overview" onClick={() => switchTab('overview')} />
-          <TabButton active={tab === 'customers'} label="Clients" count={customers.length} onClick={() => switchTab('customers')} />
-          <TabButton active={tab === 'pets'} label="Patients" count={pets.length} onClick={() => switchTab('pets')} />
+          <p className="nav-group-label">FRONT DESK</p>
           <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
           <TabButton active={tab === 'flow'} label="Patient flow" onClick={() => switchTab('flow')} />
+          <TabButton active={tab === 'customers'} label="Clients" count={customers.length} onClick={() => switchTab('customers')} />
+          <TabButton active={tab === 'pets'} label="Patients" count={pets.length} onClick={() => switchTab('pets')} />
+          <p className="nav-group-label">CLINICAL</p>
           <TabButton active={tab === 'care'} label="Clinical care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
           <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
+          <p className="nav-group-label">TEAM</p>
           <TabButton active={tab === 'inbox'} label="Team inbox" onClick={() => switchTab('inbox')} />
         </nav>
         <label className="theme-picker">
@@ -222,12 +234,14 @@ function App() {
           <section className="workspace">
             <div className="workspace-head"><div><p className="eyebrow">RECORDS</p><h2>{page.section}</h2></div></div>
 
+          {tab === 'care' && <div className="workspace-subnav care-subnav" role="group" aria-label="Clinical care view"><button aria-pressed={careView === 'vaccinations'} className={careView === 'vaccinations' ? 'active' : ''} onClick={() => { setCareView('vaccinations'); setShowForm(false) }}>Vaccinations <b>{vaccinations.length}</b></button><button aria-pressed={careView === 'notes'} className={careView === 'notes' ? 'active' : ''} onClick={() => { setCareView('notes'); setShowForm(false) }}>Medical notes <b>{medicalNotes.length}</b></button></div>}
           {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && tab !== 'flow' && <div className="tool-row">
             <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
             <button className="primary add-button" onClick={openNew}>＋ Add {addLabel}</button>
           </div>}
 
-          {tab === 'care' && <div className="segmented"><button className={careView === 'vaccinations' ? 'active' : ''} onClick={() => { setCareView('vaccinations'); setShowForm(false) }}>Vaccinations <b>{vaccinations.length}</b></button><button className={careView === 'notes' ? 'active' : ''} onClick={() => { setCareView('notes'); setShowForm(false) }}>Medical notes <b>{medicalNotes.length}</b></button></div>}
+
+          {clientFilterId !== null && (tab === 'pets' || tab === 'customers') && <div className="client-filter"><div><p className="eyebrow">LINKED RECORDS</p><strong>{tab === 'pets' ? 'Patients for ' : 'Client: '}{selectedClient ? `${selectedClient.firstName} ${selectedClient.lastName}` : 'Selected client'}</strong></div><button className="secondary" onClick={() => setClientFilterId(null)}>Show all {tab === 'pets' ? 'patients' : 'clients'}</button></div>}
           {error && <div className="alert" role="alert">{error}<button onClick={() => setError('')}>×</button></div>}
           {notice && <div className="notice">✓ {notice}</div>}
 
@@ -248,8 +262,8 @@ function App() {
 
           {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && tab !== 'flow' && (loading ? <LoadingState /> : <div className="results" aria-live="polite">
             {query && <p className="result-count">{resultCount(tab, careView, filteredCustomers, filteredPets, filteredAppointments, filteredNotes, filteredVaccinations)} results for “{search}”</p>}
-            {tab === 'customers' && <CustomerGrid items={filteredCustomers} petCount={petCount} onEdit={editCustomer} onDelete={(item) => void remove('customers', item.id, `${item.firstName} ${item.lastName}`)} onAdd={openNew} search={search} />}
-            {tab === 'pets' && <PetGrid items={filteredPets} onEdit={editPet} onDelete={(item) => void remove('pets', item.id, item.name)} onAdd={openNew} search={search} />}
+            {tab === 'customers' && <CustomerGrid items={filteredCustomers} onPatients={openClientPatients} petCount={petCount} onEdit={editCustomer} onDelete={(item) => void remove('customers', item.id, `${item.firstName} ${item.lastName}`)} onAdd={openNew} search={search} />}
+            {tab === 'pets' && <PetGrid items={filteredPets} onOwner={openPatientOwner} onEdit={editPet} onDelete={(item) => void remove('pets', item.id, item.name)} onAdd={openNew} search={search} />}
             {tab === 'appointments' && <AppointmentList items={filteredAppointments} onEdit={editAppointment} onDelete={(item) => void remove('appointments', item.id, item.service)} onAdd={openNew} search={search} />}
             {tab === 'care' && careView === 'notes' && <NoteList items={filteredNotes} onEdit={editNote} onDelete={(item) => void remove('medical-notes', item.id, item.title)} onAdd={openNew} search={search} />}
             {tab === 'care' && careView === 'vaccinations' && <VaccinationList items={filteredVaccinations} onEdit={editVaccination} onDelete={(item) => void remove('vaccinations', item.id, item.vaccineName)} onAdd={openNew} search={search} />}
@@ -312,14 +326,14 @@ function CardActions({ editLabel, deleteLabel, onEdit, onDelete }: { editLabel: 
   return <div className="card-actions"><button onClick={onEdit} aria-label={editLabel}>✎</button><button className="danger" onClick={onDelete} aria-label={deleteLabel}>⌫</button></div>
 }
 
-function CustomerGrid({ items, petCount, onEdit, onDelete, onAdd, search }: { items: Customer[]; petCount: (id: number) => number; onEdit: (item: Customer) => void; onDelete: (item: Customer) => void; onAdd: () => void; search: string }) {
+function CustomerGrid({ items, onPatients, petCount, onEdit, onDelete, onAdd, search }: { items: Customer[]; onPatients: (item: Customer) => void; petCount: (id: number) => number; onEdit: (item: Customer) => void; onDelete: (item: Customer) => void; onAdd: () => void; search: string }) {
   if (!items.length) return <EmptyState title={search ? 'No customers found' : 'No customers yet'} description={search ? 'Try another name, email, or phone number.' : 'Start by adding the first customer to your workspace.'} onAdd={search ? undefined : onAdd} label="Add a customer" icon="◎" />
-  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar">{item.firstName[0]}{item.lastName[0]}</div><CardActions editLabel={`Edit ${item.firstName}`} deleteLabel={`Delete ${item.firstName}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><h2>{item.firstName} {item.lastName}</h2><a href={`mailto:${item.email}`}>{item.email}</a><p>{item.phone || 'No phone number'}</p><footer><span>♥</span> {petCount(item.id)} {petCount(item.id) === 1 ? 'pet' : 'pets'} on file</footer></article>)}</div>
+  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar">{item.firstName[0]}{item.lastName[0]}</div><CardActions editLabel={`Edit ${item.firstName}`} deleteLabel={`Delete ${item.firstName}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><h2>{item.firstName} {item.lastName}</h2><a href={`mailto:${item.email}`}>{item.email}</a><p>{item.phone || 'No phone number'}</p><footer><button className="directory-link" onClick={() => onPatients(item)}>♥ {petCount(item.id)} {petCount(item.id) === 1 ? 'patient' : 'patients'} · View ›</button></footer></article>)}</div>
 }
 
-function PetGrid({ items, onEdit, onDelete, onAdd, search }: { items: Pet[]; onEdit: (item: Pet) => void; onDelete: (item: Pet) => void; onAdd: () => void; search: string }) {
+function PetGrid({ items, onOwner, onEdit, onDelete, onAdd, search }: { items: Pet[]; onOwner: (item: Customer) => void; onEdit: (item: Pet) => void; onDelete: (item: Pet) => void; onAdd: () => void; search: string }) {
   if (!items.length) return <EmptyState title={search ? 'No pets found' : 'No pets yet'} description={search ? 'Try another pet, breed, species, or owner.' : 'Add your first pet and connect them to their owner.'} onAdd={search ? undefined : onAdd} label="Add a pet" icon="♥" />
-  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar pet-avatar">{item.species?.slice(0, 1).toUpperCase() || 'P'}</div><CardActions editLabel={`Edit ${item.name}`} deleteLabel={`Delete ${item.name}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><div className="pet-heading"><h2>{item.name}</h2><span>{item.species}</span></div><p>{item.breed || 'Breed not specified'}</p><p>{item.dateOfBirth ? `Born ${formatDate(item.dateOfBirth)}` : 'Birth date not specified'}</p><footer><span>●</span> {item.customer.firstName} {item.customer.lastName}</footer></article>)}</div>
+  return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar pet-avatar">{item.species?.slice(0, 1).toUpperCase() || 'P'}</div><CardActions editLabel={`Edit ${item.name}`} deleteLabel={`Delete ${item.name}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><div className="pet-heading"><h2>{item.name}</h2><span>{item.species}</span></div><p>{item.breed || 'Breed not specified'}</p><p>{item.dateOfBirth ? `Born ${formatDate(item.dateOfBirth)}` : 'Birth date not specified'}</p><footer><button className="directory-link" onClick={() => onOwner(item.customer)}>● {item.customer.firstName} {item.customer.lastName} · Owner ›</button></footer></article>)}</div>
 }
 
 function OverviewPanel({ appointments, connected, onNavigate }: { appointments: Appointment[]; connected: boolean; onNavigate: (tab: Tab) => void }) {
@@ -339,7 +353,7 @@ function OverviewPanel({ appointments, connected, onNavigate }: { appointments: 
 }
 
 function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Appointment[]; onEdit: (item: Appointment) => void; onDelete: (item: Appointment) => void; onAdd: () => void; search: string }) {
-  const [mode, setMode] = useState<'day' | 'week' | 'list' | 'providers'>('day')
+  const [mode, setMode] = useState<'day' | 'week' | 'list' | 'providers' | 'finder'>('day')
   const [selected, setSelected] = useState(() => new Date())
   const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   const offsetDay = (date: Date, offset: number) => { const next = new Date(date); next.setDate(next.getDate() + offset); return next }
@@ -352,12 +366,13 @@ function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Ap
   const rangeLabel = mode === 'week' ? `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${weekDays[6].toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : selected.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
   return <section className="schedule-desk" aria-label="Appointment desk">
-    <div className="schedule-toolbar">
-      <div><p className="eyebrow">SCHEDULING DESK</p><h3>{mode === 'list' ? 'All appointments' : rangeLabel}</h3></div>
-      <div className="schedule-tools">
-        <div className="schedule-view" role="group" aria-label="Schedule view">
-          {(['day', 'week', 'list', 'providers'] as const).map(view => <button key={view} aria-pressed={mode === view} className={mode === view ? 'active' : ''} onClick={() => setMode(view)}>{view === 'list' ? 'All' : view === 'day' ? 'Day' : view === 'week' ? 'Week' : 'Providers'}</button>)}
+        <div className="workspace-subnav schedule-subnav" role="group" aria-label="Schedule view">
+          {(['day', 'week', 'list', 'providers', 'finder'] as const).map(view => <button key={view} aria-pressed={mode === view} className={mode === view ? 'active' : ''} onClick={() => setMode(view)}>{view === 'list' ? 'All visits' : view === 'day' ? 'Day' : view === 'week' ? 'Week' : view === 'providers' ? 'Providers' : 'Find appointment'}</button>)}
         </div>
+    <div className="schedule-toolbar">
+      <div><p className="eyebrow">SCHEDULING DESK</p><h3>{mode === 'list' ? 'All appointments' : mode === 'finder' ? 'Find an appointment' : rangeLabel}</h3></div>
+      <div className="schedule-tools">
+
         {mode !== 'list' && <div className="schedule-date-controls">
           <button onClick={() => setSelected(previous => offsetDay(previous, mode === 'week' ? -7 : -1))} aria-label="Previous period">‹</button>
           <button onClick={() => setSelected(new Date())}>Today</button>
@@ -366,7 +381,7 @@ function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Ap
         </div>}
       </div>
     </div>
-    {mode === 'providers' ? <ProviderSchedulePreview /> : mode === 'week' ? <div className="schedule-week">
+    {mode === 'finder' ? <AppointmentFinderPreview key={dayKey(selected)} date={dayKey(selected)} /> : mode === 'providers' ? <ProviderSchedulePreview /> : mode === 'week' ? <div className="schedule-week">
       {weekDays.map(date => <div key={dayKey(date)} className={`week-day ${dayKey(date) === dayKey(new Date()) ? 'current-day' : ''}`}>
         <div className="day-heading"><span>{date.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{date.getDate()}</strong></div>
         {appointmentsFor(date).length === 0 && <span className="week-empty">No visits</span>}

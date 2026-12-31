@@ -46,7 +46,7 @@ export default function TeamInboxPreview() {
 
   return <section className="team-inbox" aria-label="Team inbox">
     <div className="provider-banner"><div><strong>Clinic messaging · Preview</strong><p>Fictional staff and patients. Messages remain in this browser session; do not enter real clinical information.</p></div><span>DEMO DATA</span></div>
-    <div className="inbox-toolbar"><div className="schedule-view" role="group" aria-label="Message folders"><button className={folder === 'inbox' ? 'active' : ''} onClick={() => switchFolder('inbox')}>Inbox ({unread})</button><button className={folder === 'sent' ? 'active' : ''} onClick={() => switchFolder('sent')}>Sent</button></div><button className="primary" onClick={compose}>＋ New message</button></div>
+    <div className="inbox-toolbar"><div className="workspace-subnav" role="group" aria-label="Message folders"><button aria-pressed={folder === 'inbox'} className={folder === 'inbox' ? 'active' : ''} onClick={() => switchFolder('inbox')}>Inbox ({unread})</button><button aria-pressed={folder === 'sent'} className={folder === 'sent' ? 'active' : ''} onClick={() => switchFolder('sent')}>Sent</button></div><button className="primary" onClick={compose}>＋ New message</button></div>
     {notice && <p className="inbox-notice" role="status">{notice}</p>}
     <div className="inbox-grid">
       <div className="message-list" aria-label="Messages">
