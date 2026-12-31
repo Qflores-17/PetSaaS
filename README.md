@@ -4,7 +4,9 @@ PetSaaS is a full-stack veterinary practice management prototype designed to bri
 
 [![PetSaaS CI](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Qflores-17/PetSaaS/actions/workflows/ci.yml)
 
-![PetSaaS customer and care dashboard](docs/petsaas-dashboard.png)
+![PetSaaS redesigned veterinary EMR practice overview](docs/petsaas-emr-overview.png)
+
+*Practice overview from the frontend development branch, rendered with fictional demo records.*
 
 ## Project highlights
 
@@ -44,7 +46,19 @@ The [frontend design branch](https://github.com/Qflores-17/PetSaaS/tree/frontend
 - Team Inbox preview for internal staff communications, patient context, and message priority
 - Patient Flow preview for check-in, room assignment, waiting time, exams, and checkout
 
-The redesigned frontend passes local lint and production build checks. Provider scheduling, Team Inbox, and Patient Flow are interactive prototypes using fictional data; their backend models and APIs are not implemented yet. The main-branch screenshot above shows the earlier demo, not the new design.
+The redesigned frontend passes local lint and production build checks. Provider scheduling, Team Inbox, and Patient Flow are interactive prototypes using fictional data; their backend models and APIs are not implemented yet. The screenshots show the actual frontend development branch (`a5d8ccc`) rendered against fictional test data, not a deployed or production system.
+
+### Provider scheduling
+
+![Provider scheduling with parallel veterinarian calendars](docs/petsaas-provider-schedule.png)
+
+### Patient flow and exam rooms
+
+![Patient flow board showing check-in, rooming, exams and checkout](docs/petsaas-patient-flow.png)
+
+### Team inbox
+
+![Team inbox with sample clinical staff messages](docs/petsaas-team-inbox.png)
 
 ## Architecture
 
