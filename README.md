@@ -33,6 +33,19 @@ The [security feature branch](https://github.com/Qflores-17/PetSaaS/tree/securit
 
 These features are under development and have not been merged into the main demo. Clinical records, migration and account provisioning, and secure frontend login remain in progress.
 
+## Veterinary EMR workspace (frontend development)
+
+A separate frontend design branch, `frontend/dashboard-refresh` (local checkpoint `a5d8ccc`), reworks the interface around veterinary practice workflows:
+
+- Clinical workspace with a persistent navigation sidebar and dedicated practice overview
+- Client and patient directories, care history, and structured examination forms
+- Scheduling Desk with day, week, and all-appointment views
+- Provider calendar preview with parallel veterinarian schedules and blocked time
+- Team Inbox preview for internal staff communications, patient context, and message priority
+- Patient Flow preview for check-in, room assignment, waiting time, exams, and checkout
+
+The redesigned frontend passes local lint and production build checks. Provider scheduling, Team Inbox, and Patient Flow are interactive prototypes using fictional data; their backend models and APIs are not implemented yet. The main-branch screenshot above shows the earlier demo, not the new design.
+
 ## Architecture
 
 ```text
@@ -127,7 +140,11 @@ GitHub Actions runs frontend and backend checks on pushes and pull requests.
 - [x] Clinic isolation for customers, pets, and appointments (feature branch)
 - [ ] Clinic isolation for remaining clinical records and exam templates
 - [ ] PostgreSQL schema migrations and staff account provisioning
+- [x] Clinical workspace redesign and scheduling views (frontend design branch)
+- [x] Provider scheduling, Team Inbox, and Patient Flow previews (fictional data)
+- [ ] Provider availability, appointment duration, room assignments, and internal messaging APIs
 - [ ] Secure React login and role-aware navigation
+- [ ] Frontend dependency security review
 - [ ] Two-clinic demonstration with fictional data
 - [ ] Production readiness and deployment
 
