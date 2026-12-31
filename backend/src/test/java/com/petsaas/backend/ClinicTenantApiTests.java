@@ -46,6 +46,8 @@ class ClinicTenantApiTests {
     @Autowired PetRepository pets;
     @Autowired AppointmentRepository appointments;
     @Autowired MedicalNoteRepository notes;
+    @Autowired ExamTemplateRepository templates;
+    @Autowired ExamRecordRepository exams;
     @Autowired VaccinationRepository vaccinations;
     @Autowired StaffAccountRepository accounts;
     @Autowired PasswordEncoder encoder;
@@ -371,5 +373,187 @@ class ClinicTenantApiTests {
         mvc.perform(delete("/api/" + resource + "/{id}", ids.own()).with(csrf())
             .with(httpBasic("a-vet", PW))).andExpect(status().isForbidden());
         assertEquals(2, clinicalCount(resource));
+    }
+
+    private record ExamFixtures(ExamTemplate a, ExamTemplate b, ExamTemplate other) {}
+
+    private ExamTemplate templateFor(Clinic clinic, String name) {
+        ExamTemplate t = new ExamTemplate(); t.setClinic(clinic); t.setName(name); t.setSpecies("Dog");
+        ExamField field = new ExamField(); field.setTemplate(t); field.setLabel("Temperature");
+        field.setFieldType(FieldType.TEXT); field.setDisplayOrder(1); t.getFields().add(field);
+        return templates.saveAndFlush(t);
+    }
+
+    private ExamFixtures examFixtures() {
+        accounts.saveAndFlush(new StaffAccount("a-vet", encoder.encode(PW), clinicA,
+            Set.of(StaffRole.VETERINARIAN), true));
+        accounts.saveAndFlush(new StaffAccount("b-vet", encoder.encode(PW), clinicB,
+            Set.of(StaffRole.VETERINARIAN), true));
+        petA.setSpecies("Dog"); petB.setSpecies("Dog");
+        pets.saveAndFlush(petA); pets.saveAndFlush(petB);
+        return new ExamFixtures(templateFor(clinicA, "Clinic A wellness"),
+            templateFor(clinicB, "Clinic B wellness"), templateFor(clinicA, "Clinic A other"));
+    }
+
+    private Long fieldId(ExamTemplate t) { return t.getFields().getFirst().getId(); }
+
+    private String examJson(Long petId, Long templateId, Long appointmentId, Long fieldId) {
+        return "{\"pet\":{\"id\":" + petId + "},\"template\":{\"id\":" + templateId +
+            "},\"appointment\":" + (appointmentId == null ? "null" : "{\"id\":" + appointmentId + "}") +
+            ",\"answers\":[{\"field\":{\"id\":" + fieldId + "},\"value\":\"101.2\"}]}";
+    }
+
+    private String templateJson() {
+        return "{\"name\":\"New wellness\",\"species\":\"Dog\",\"fields\":[{\"label\":\"Weight\",\"fieldType\":\"TEXT\",\"displayOrder\":1}]}";
+    }
+
+    @Test
+    void templateListAndReadAreClinicScoped() throws Exception {
+        ExamFixtures f = examFixtures();
+        mvc.perform(get("/api/exam-templates").param("species", "dog")
+            .param("clinicId", clinicB.getId().toString()).with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/exam-templates/{id}", f.b().getId()).with(httpBasic("a-vet", PW)))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/exam-templates/{id}", f.b().getId()).with(httpBasic("b-vet", PW)))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCannotEditOrDeleteForeignTemplate() throws Exception {
+        ExamFixtures f = examFixtures();
+        mvc.perform(put("/api/exam-templates/{id}", f.b().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW)).contentType(MediaType.APPLICATION_JSON).content(templateJson()))
+            .andExpect(status().isNotFound());
+        mvc.perform(delete("/api/exam-templates/{id}", f.b().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW))).andExpect(status().isNotFound());
+        assertEquals("Clinic B wellness", templates.findById(f.b().getId()).orElseThrow().getName());
+    }
+
+    @Test
+    void adminCreatesClinicOwnedTemplate() throws Exception {
+        examFixtures();
+        mvc.perform(post("/api/exam-templates").with(csrf()).with(httpBasic("a-admin", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(templateJson()))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.fields[0].label").value("Weight"));
+        assertEquals(3, templates.findAllByClinic_Id(clinicA.getId()).size());
+        assertEquals(1, templates.findAllByClinic_Id(clinicB.getId()).size());
+    }
+
+    @Test
+    void veterinarianCannotCreateTemplate() throws Exception {
+        examFixtures();
+        mvc.perform(post("/api/exam-templates").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(templateJson()))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void validExamsAreCreatedAndReadByOwnClinicOnly() throws Exception {
+        ExamFixtures f = examFixtures();
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(examJson(petA.getId(), f.a().getId(), appointmentA.getId(), fieldId(f.a()))))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.answers[0].value").value("101.2"));
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("b-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(examJson(petB.getId(), f.b().getId(), appointmentB.getId(), fieldId(f.b()))))
+            .andExpect(status().isCreated());
+        Long foreignId = exams.findAllByPet_Customer_Clinic_IdAndTemplate_Clinic_Id(clinicB.getId(), clinicB.getId()).getFirst().getId();
+        mvc.perform(get("/api/exam-records").with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/exam-records").param("petId", petB.getId().toString()).with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/exam-records/{id}", foreignId).with(httpBasic("a-vet", PW)))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/exam-records/{id}", foreignId).with(httpBasic("b-vet", PW)))
+            .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pet", "template", "appointment", "field", "other-template-field"})
+    void examRejectsForeignOrMismatchedReferences(String kind) throws Exception {
+        ExamFixtures f = examFixtures();
+        Long pet = kind.equals("pet") ? petB.getId() : petA.getId();
+        Long template = kind.equals("template") ? f.b().getId() : f.a().getId();
+        Long appt = kind.equals("appointment") ? appointmentB.getId() : appointmentA.getId();
+        Long field = kind.equals("field") ? fieldId(f.b()) : kind.equals("other-template-field") ? fieldId(f.other()) : fieldId(f.a());
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(examJson(pet, template, appt, field)))
+            .andExpect(status().isNotFound());
+        assertEquals(0, exams.count());
+    }
+
+    @Test
+    void examRejectsAppointmentOfDifferentPatientInSameClinic() throws Exception {
+        ExamFixtures f = examFixtures();
+        Pet other = new Pet(); other.setName("Other dog"); other.setSpecies("Dog"); other.setCustomer(customerA);
+        pets.saveAndFlush(other);
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(examJson(other.getId(), f.a().getId(), appointmentA.getId(), fieldId(f.a()))))
+            .andExpect(status().isBadRequest());
+        assertEquals(0, exams.count());
+    }
+
+    @Test
+    void recordedTemplateCannotBeEditedOrDeleted() throws Exception {
+        ExamFixtures f = examFixtures();
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(examJson(petA.getId(), f.a().getId(), null, fieldId(f.a()))))
+            .andExpect(status().isCreated());
+        mvc.perform(put("/api/exam-templates/{id}", f.a().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW)).contentType(MediaType.APPLICATION_JSON).content(templateJson()))
+            .andExpect(status().isConflict());
+        mvc.perform(delete("/api/exam-templates/{id}", f.a().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW))).andExpect(status().isConflict());
+        assertEquals("Clinic A wellness", templates.findById(f.a().getId()).orElseThrow().getName());
+        assertEquals(1, exams.count());
+    }
+
+    @Test
+    void adminCanEditAndDeleteUnusedTemplate() throws Exception {
+        ExamFixtures f = examFixtures();
+        mvc.perform(put("/api/exam-templates/{id}", f.a().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW)).contentType(MediaType.APPLICATION_JSON).content(templateJson()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("New wellness"));
+        mvc.perform(delete("/api/exam-templates/{id}", f.a().getId()).with(csrf())
+            .with(httpBasic("a-admin", PW))).andExpect(status().isNoContent());
+        assertFalse(templates.existsById(f.a().getId()));
+    }
+
+    @Test
+    void examRejectsDuplicateFieldAnswers() throws Exception {
+        ExamFixtures f = examFixtures();
+        String body = examJson(petA.getId(), f.a().getId(), null, fieldId(f.a()));
+        String extra = "{\"field\":{\"id\":" + fieldId(f.a()) + "},\"value\":\"duplicate\"},";
+        body = body.replace("\"answers\":[", "\"answers\":[" + extra);
+        mvc.perform(post("/api/exam-records").with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isBadRequest());
+        assertEquals(0, exams.count());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"foreign-field", "foreign-appointment"})
+    void inconsistentLegacyExamIsHidden(String kind) throws Exception {
+        ExamFixtures f = examFixtures();
+        ExamRecord r = new ExamRecord(); r.setPet(petA); r.setTemplate(f.a());
+        r.setRecordedAt(LocalDateTime.now());
+        if (kind.equals("foreign-appointment")) r.setAppointment(appointmentB);
+        ExamAnswer answer = new ExamAnswer(); answer.setExamRecord(r);
+        answer.setField(kind.equals("foreign-field") ? f.b().getFields().getFirst() : f.a().getFields().getFirst());
+        answer.setValue("Fictional invalid legacy record"); r.getAnswers().add(answer);
+        exams.saveAndFlush(r);
+        mvc.perform(get("/api/exam-records/{id}", r.getId()).with(httpBasic("a-vet", PW)))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/exam-records").with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void receptionistCannotReadExamRecords() throws Exception {
+        mvc.perform(get("/api/exam-records").with(httpBasic("a-reception", PW)))
+            .andExpect(status().isForbidden());
     }
 }
