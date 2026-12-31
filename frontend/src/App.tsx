@@ -39,7 +39,28 @@ function prettyStatus(value: string) {
   return value.toLowerCase().replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
 }
 
+const workspaceThemes = [
+  { id: 'ocean', label: 'Ocean' },
+  { id: 'plum', label: 'Plum' },
+  { id: 'forest', label: 'Forest' },
+  { id: 'graphite', label: 'Graphite' },
+] as const
+
+type WorkspaceTheme = typeof workspaceThemes[number]['id']
+
+function readTheme(): WorkspaceTheme {
+  try {
+    const saved = localStorage.getItem('petsaas.workspace-theme')
+    return workspaceThemes.find(item => item.id === saved)?.id ?? 'ocean'
+  } catch { return 'ocean' }
+}
+
 function App() {
+  const [theme, setTheme] = useState<WorkspaceTheme>(readTheme)
+  function changeTheme(next: WorkspaceTheme) {
+    setTheme(next)
+    try { localStorage.setItem('petsaas.workspace-theme', next) } catch { /* continue without persistence */ }
+  }
   const [tab, setTab] = useState<Tab>('overview')
   const [careView, setCareView] = useState<CareView>('vaccinations')
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -159,7 +180,7 @@ function App() {
   const searchLabel = `Search ${tab === 'care' ? careView : tab}`
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <aside className="sidebar">
         <a className="brand" href="#top" aria-label="PetSaaS home" onClick={() => switchTab('overview')}><span className="brand-mark">P</span><span>PetSaaS<small>Veterinary EMR</small></span></a>
         <div className="sidebar-context"><span className="context-mark">+</span><div><strong>Practice workspace</strong><small>Clinical records</small></div></div>
@@ -174,6 +195,12 @@ function App() {
           <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
           <TabButton active={tab === 'inbox'} label="Team inbox" onClick={() => switchTab('inbox')} />
         </nav>
+        <label className="theme-picker">
+          Workspace theme
+          <select aria-label="Workspace theme" value={theme} onChange={event => changeTheme(event.target.value as WorkspaceTheme)}>
+            {workspaceThemes.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
         <div className="sidebar-bottom"><strong>Practice management</strong><small>Development workspace</small></div>
       </aside>
       <div className="app-content">

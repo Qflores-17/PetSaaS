@@ -385,3 +385,71 @@ input, select, textarea { border-radius: 7px; border-color: #cdd9e4; color: var(
 .flow-next:disabled { opacity: .45; }
 .flow-empty { text-align: center; padding: 24px 5px; color: var(--muted); font-size: 12px; }
 @media(max-width:680px) { .room-grid { grid-template-columns: repeat(2,1fr); } .flow-checkin { width: 100%; } }
+
+/* Patient flow status palette */
+.available, .completed { --flow-accent:#52846a; --flow-tint:#e8f3eb; --flow-ink:#295b40; }
+.waiting { --flow-accent:#c48a2d; --flow-tint:#fff2da; --flow-ink:#805411; }
+.roomed { --flow-accent:#287ab6; --flow-tint:#e5effa; --flow-ink:#205782; }
+.exam { --flow-accent:#0d8789; --flow-tint:#dff2f1; --flow-ink:#086567; }
+.checkout { --flow-accent:#8754a7; --flow-tint:#f0e7f8; --flow-ink:#63368b; }
+.overdue { --flow-accent:#bd3c3c; --flow-tint:#fde8e8; --flow-ink:#9b2525; }
+.flow-legend { display:flex; flex-wrap:wrap; gap:8px 14px; margin:0 0 12px; }
+.flow-legend span { display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:650; color:var(--flow-ink); }
+.flow-legend i { width:10px; height:10px; border-radius:50%; background:var(--flow-accent); }
+.room-card { background:var(--flow-tint); border-color:var(--flow-accent); border-left:4px solid var(--flow-accent); }
+.room-card span { color:var(--flow-ink); }
+.flow-lane { border-top:3px solid var(--flow-accent); }
+.flow-lane h3 { color:var(--flow-ink); }
+.flow-lane header b { background:var(--flow-tint); color:var(--flow-ink); }
+.flow-card { border-left:4px solid var(--flow-accent); }
+.flow-room { background:var(--flow-tint); color:var(--flow-ink); }
+.flow-time.long-wait { background:#fde8e8; color:#9b2525; }
+
+/* Personal workspace themes. Clinical status colors remain independent. */
+.app-shell[data-theme] {
+  --theme-brand:#22a6ab; --theme-panel:#203d58; --theme-edge:#35506b;
+  --theme-hover:#254762; --theme-active:#087f83; --theme-badge:#2d4c66;
+  --theme-active-badge:#08676b; --theme-icon:#9bbdd0;
+}
+.app-shell[data-theme="plum"] {
+  --navy:#39283f; --cream:#f1edf4; --ink:#31253b; --muted:#66596c;
+  --green:#805191; --green-dark:#653a76; --mint:#eee1f3; --line:#dfd4e7;
+  --theme-brand:#a86dbb; --theme-panel:#4d3755; --theme-edge:#69516f;
+  --theme-hover:#62466a; --theme-active:#805191; --theme-badge:#62466a;
+  --theme-active-badge:#653a76; --theme-icon:#e2c1ed;
+}
+.app-shell[data-theme="forest"] {
+  --navy:#233e36; --cream:#eef3ef; --ink:#243a31; --muted:#4d675d;
+  --green:#397858; --green-dark:#2b6046; --mint:#dcefe2; --line:#d1e0d6;
+  --theme-brand:#50a879; --theme-panel:#345647; --theme-edge:#537463;
+  --theme-hover:#416955; --theme-active:#397858; --theme-badge:#416955;
+  --theme-active-badge:#2b6046; --theme-icon:#b9e1ca;
+}
+.app-shell[data-theme="graphite"] {
+  --navy:#29313d; --cream:#eef0f3; --ink:#222d39; --muted:#536071;
+  --green:#496b94; --green-dark:#345477; --mint:#e1e9f4; --line:#d5dde7;
+  --theme-brand:#7195c1; --theme-panel:#3a4656; --theme-edge:#536478;
+  --theme-hover:#465870; --theme-active:#496b94; --theme-badge:#465870;
+  --theme-active-badge:#345477; --theme-icon:#c0d4ec;
+}
+.app-shell[data-theme] .sidebar .brand-mark { background:var(--theme-brand); }
+.app-shell[data-theme] .sidebar-context { background:var(--theme-panel); border-color:var(--theme-edge); }
+.app-shell[data-theme] .context-mark { background:var(--theme-badge); color:var(--theme-icon); }
+.app-shell[data-theme] .nav-icon { color:var(--theme-icon); }
+.app-shell[data-theme] .sidebar .tabs button:hover { background:var(--theme-hover); }
+.app-shell[data-theme] .sidebar .tabs button.active { background:var(--theme-active); }
+.app-shell[data-theme] .sidebar .tabs b { background:var(--theme-badge); }
+.app-shell[data-theme] .sidebar .tabs .active b { background:var(--theme-active-badge); }
+.app-shell[data-theme] .sidebar-bottom { border-color:var(--theme-edge); }
+.theme-picker { display:grid; gap:7px; padding:0 10px; color:#e2ebf4; font-size:11px; font-weight:650; }
+.theme-picker select { width:100%; padding:9px; border:1px solid var(--theme-edge); background:var(--theme-panel); color:white; border-radius:7px; font-size:13px; }
+.theme-picker select:focus-visible { outline:2px solid var(--theme-icon); outline-offset:2px; }
+@media(max-width:800px) { .theme-picker { max-width:220px; padding:0; } }
+
+/* Workspace typography */
+.app-shell {
+  font-family: "Century Gothic", "Avenir Next", Avenir, system-ui, sans-serif;
+}
+.app-shell :is(h1, h2, h3, h4, .brand, .summary-stat strong, button, input, select, textarea) {
+  font-family: inherit;
+}
