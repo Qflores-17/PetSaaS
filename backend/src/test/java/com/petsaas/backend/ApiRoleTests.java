@@ -20,20 +20,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.mockito.Mockito.*;
 
-@WebMvcTest({CustomerController.class, MedicalNoteController.class})
+@WebMvcTest({CustomerController.class, MedicalNoteController.class, VaccinationController.class})
 @Import(SecurityConfig.class)
 class ApiRoleTests {
     @Autowired MockMvc mvc;
     @MockitoBean CustomerRepository customers;
     @MockitoBean ClinicRepository clinics;
 
-    private StaffPrincipal principal(StaffRole role) {
+    private StaffPrincipal principal(StaffRole... roles) {
         Clinic clinic = mock(Clinic.class);
         when(clinic.getId()).thenReturn(1L);
         return new StaffPrincipal(new StaffAccount("role-test", "not-a-real-password",
-            clinic, Set.of(role), true));
+            clinic, Set.of(roles), true));
     }
     @MockitoBean MedicalNoteRepository notes;
+    @MockitoBean VaccinationRepository vaccinations;
     @MockitoBean PetRepository pets;
 
     @Test
@@ -54,7 +55,7 @@ class ApiRoleTests {
     @Test
     @WithMockUser(roles = "VETERINARIAN")
     void veterinarianCanReadMedicalNotes() throws Exception {
-        mvc.perform(get("/api/medical-notes"))
+        mvc.perform(get("/api/medical-notes").with(user(principal(StaffRole.VETERINARIAN))))
             .andExpect(status().isOk());
     }
 
@@ -109,7 +110,28 @@ class ApiRoleTests {
     @Test
     @WithMockUser(roles = {"ADMIN", "VETERINARIAN"})
     void dualRoleStaffCanReadMedicalNotes() throws Exception {
-        mvc.perform(get("/api/medical-notes"))
+        mvc.perform(get("/api/medical-notes").with(user(principal(StaffRole.ADMIN, StaffRole.VETERINARIAN))))
             .andExpect(status().isOk());
+    }
+    @Test
+    void veterinarianCanReadVaccinations() throws Exception {
+        mvc.perform(get("/api/vaccinations").with(user(principal(StaffRole.VETERINARIAN))))
+            .andExpect(status().isOk());
+        verify(vaccinations).findAllByPet_Customer_Clinic_Id(1L);
+    }
+
+    @Test
+    void receptionistCannotReadVaccinations() throws Exception {
+        mvc.perform(get("/api/vaccinations").with(user(principal(StaffRole.RECEPTIONIST))))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(vaccinations);
+    }
+
+    @Test
+    @WithMockUser(roles = "VETERINARIAN")
+    void veterinarianWithoutClinicCannotReadNotes() throws Exception {
+        mvc.perform(get("/api/medical-notes"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(notes);
     }
 }

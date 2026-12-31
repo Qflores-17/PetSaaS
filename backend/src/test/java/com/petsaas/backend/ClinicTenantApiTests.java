@@ -5,6 +5,9 @@ import com.petsaas.backend.clinical.*;
 import com.petsaas.backend.staff.*;
 import com.petsaas.backend.scheduling.*;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import javax.sql.DataSource;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,8 @@ class ClinicTenantApiTests {
     @Autowired CustomerRepository customers;
     @Autowired PetRepository pets;
     @Autowired AppointmentRepository appointments;
+    @Autowired MedicalNoteRepository notes;
+    @Autowired VaccinationRepository vaccinations;
     @Autowired StaffAccountRepository accounts;
     @Autowired PasswordEncoder encoder;
     private static final String PW = "fictional-test-password";
@@ -248,5 +253,123 @@ class ClinicTenantApiTests {
 
     private String appointmentJson(Long petId, String time) {
         return "{\"pet\":{\"id\":" + petId + "},\"scheduledAt\":\"" + time + "\",\"service\":\"Wellness exam\"}";
+    }
+
+    private record ClinicalIds(Long own, Long foreign) {}
+
+    private ClinicalIds seedClinical(String resource) {
+        accounts.saveAndFlush(new StaffAccount("a-vet", encoder.encode(PW), clinicA,
+            Set.of(StaffRole.VETERINARIAN), true));
+        accounts.saveAndFlush(new StaffAccount("b-vet", encoder.encode(PW), clinicB,
+            Set.of(StaffRole.VETERINARIAN), true));
+        if (resource.equals("medical-notes")) {
+            MedicalNote a = new MedicalNote(); a.setPet(petA); a.setTitle("Clinic A note");
+            a.setRecordedAt(LocalDate.of(2027, 1, 15));
+            MedicalNote b = new MedicalNote(); b.setPet(petB); b.setTitle("Clinic B note");
+            b.setRecordedAt(LocalDate.of(2027, 1, 15));
+            return new ClinicalIds(notes.saveAndFlush(a).getId(), notes.saveAndFlush(b).getId());
+        }
+        Vaccination a = new Vaccination(); a.setPet(petA); a.setVaccineName("Clinic A vaccine");
+        Vaccination b = new Vaccination(); b.setPet(petB); b.setVaccineName("Clinic B vaccine");
+        return new ClinicalIds(vaccinations.saveAndFlush(a).getId(), vaccinations.saveAndFlush(b).getId());
+    }
+
+    private String clinicalJson(String resource, Long petId) {
+        String pet = "{\"pet\":{\"id\":" + petId + "},";
+        return resource.equals("medical-notes")
+            ? pet + "\"title\":\"Changed note\",\"recordedAt\":\"2027-01-15\"}"
+            : pet + "\"vaccineName\":\"Changed vaccine\",\"status\":\"CURRENT\"}";
+    }
+
+    private long clinicalCount(String resource) {
+        return resource.equals("medical-notes") ? notes.count() : vaccinations.count();
+    }
+
+    private Long clinicalPet(String resource, Long id) {
+        return resource.equals("medical-notes")
+            ? notes.findById(id).orElseThrow().getPet().getId()
+            : vaccinations.findById(id).orElseThrow().getPet().getId();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void clinicalListIgnoresForgedClinicId(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(get("/api/" + resource).param("clinicId", clinicB.getId().toString())
+            .with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(ids.own()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void clinicalFilterCannotExposeForeignPet(String resource) throws Exception {
+        seedClinical(resource);
+        mvc.perform(get("/api/" + resource).param("petId", petB.getId().toString())
+            .with(httpBasic("a-vet", PW)))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void clinicalReadRespectsClinic(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(get("/api/" + resource + "/{id}", ids.foreign())
+            .with(httpBasic("a-vet", PW))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/" + resource + "/{id}", ids.foreign())
+            .with(httpBasic("b-vet", PW))).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void crossClinicClinicalCreateIsBlocked(String resource) throws Exception {
+        seedClinical(resource);
+        mvc.perform(post("/api/" + resource).with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(clinicalJson(resource, petB.getId())))
+            .andExpect(status().isNotFound());
+        assertEquals(2, clinicalCount(resource));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void foreignClinicalUpdateIsBlocked(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(put("/api/" + resource + "/{id}", ids.foreign()).with(csrf())
+            .with(httpBasic("a-vet", PW)).contentType(MediaType.APPLICATION_JSON)
+            .content(clinicalJson(resource, petA.getId()))).andExpect(status().isNotFound());
+        assertEquals(petB.getId(), clinicalPet(resource, ids.foreign()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void clinicalRecordCannotMoveToForeignPet(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(put("/api/" + resource + "/{id}", ids.own()).with(csrf())
+            .with(httpBasic("a-vet", PW)).contentType(MediaType.APPLICATION_JSON)
+            .content(clinicalJson(resource, petB.getId()))).andExpect(status().isNotFound());
+        assertEquals(petA.getId(), clinicalPet(resource, ids.own()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void sameClinicClinicalCreateAndUpdateWork(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(post("/api/" + resource).with(csrf()).with(httpBasic("a-vet", PW))
+            .contentType(MediaType.APPLICATION_JSON).content(clinicalJson(resource, petA.getId())))
+            .andExpect(status().isCreated());
+        mvc.perform(put("/api/" + resource + "/{id}", ids.own()).with(csrf())
+            .with(httpBasic("a-vet", PW)).contentType(MediaType.APPLICATION_JSON)
+            .content(clinicalJson(resource, petA.getId()))).andExpect(status().isOk());
+        assertEquals(3, clinicalCount(resource));
+        assertEquals(petA.getId(), clinicalPet(resource, ids.own()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"medical-notes", "vaccinations"})
+    void clinicalDeleteRemainsForbidden(String resource) throws Exception {
+        ClinicalIds ids = seedClinical(resource);
+        mvc.perform(delete("/api/" + resource + "/{id}", ids.own()).with(csrf())
+            .with(httpBasic("a-vet", PW))).andExpect(status().isForbidden());
+        assertEquals(2, clinicalCount(resource));
     }
 }

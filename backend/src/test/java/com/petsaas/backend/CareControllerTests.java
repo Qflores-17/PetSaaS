@@ -16,6 +16,7 @@ import com.petsaas.backend.staff.StaffPrincipal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -70,12 +71,14 @@ class CareControllerTests {
         MedicalNoteRepository medicalNoteRepository = mock(MedicalNoteRepository.class);
         PetRepository petRepository = mock(PetRepository.class);
         MedicalNoteController controller = new MedicalNoteController(medicalNoteRepository, petRepository);
+        StaffPrincipal staff = mock(StaffPrincipal.class);
+        when(staff.getClinicId()).thenReturn(1L);
         List<MedicalNote> notes = List.of(new MedicalNote());
 
-        when(medicalNoteRepository.findByPetId(12L)).thenReturn(notes);
+        when(medicalNoteRepository.findAllByPet_IdAndPet_Customer_Clinic_Id(12L, 1L)).thenReturn(notes);
 
-        assertSame(notes, controller.getAllMedicalNotes(12L));
-        verify(medicalNoteRepository).findByPetId(12L);
+        assertSame(notes, controller.getAllMedicalNotes(12L, staff));
+        verify(medicalNoteRepository).findAllByPet_IdAndPet_Customer_Clinic_Id(12L, 1L);
         verify(medicalNoteRepository, never()).findAll();
     }
 
@@ -84,17 +87,19 @@ class CareControllerTests {
         VaccinationRepository vaccinationRepository = mock(VaccinationRepository.class);
         PetRepository petRepository = mock(PetRepository.class);
         VaccinationController controller = new VaccinationController(vaccinationRepository, petRepository);
+        StaffPrincipal staff = mock(StaffPrincipal.class);
+        when(staff.getClinicId()).thenReturn(1L);
         Vaccination vaccination = new Vaccination();
         vaccination.setPet(withId(new Pet(), 404L));
 
-        when(petRepository.findById(404L)).thenReturn(Optional.empty());
+        when(petRepository.findByIdAndCustomer_Clinic_Id(404L, 1L)).thenReturn(Optional.empty());
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
-                () -> controller.createVaccination(vaccination));
+                () -> controller.createVaccination(vaccination, staff));
 
-        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
-        verify(vaccinationRepository, never()).save(vaccination);
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verify(vaccinationRepository, never()).save(any(Vaccination.class));
     }
 
     private static <T> T withId(T entity, Long id) {
