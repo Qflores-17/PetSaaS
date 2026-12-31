@@ -4,13 +4,14 @@ import { API, request } from './api'
 import ExamsPanel from './ExamsPanel'
 import ProviderSchedulePreview from './ProviderSchedulePreview'
 import TeamInboxPreview from './TeamInboxPreview'
+import PatientFlowPreview from './PatientFlowPreview'
 
 export type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
 export type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
 type Appointment = { id: number; pet: Pet; service: string; scheduledAt: string; status: string; notes: string }
 type MedicalNote = { id: number; pet: Pet; title: string; description: string; recordedAt: string }
 type Vaccination = { id: number; pet: Pet; vaccineName: string; administeredDate: string; dueDate: string; status: string }
-type Tab = 'customers' | 'pets' | 'appointments' | 'care' | 'exams' | 'inbox' | 'overview'
+type Tab = 'customers' | 'pets' | 'appointments' | 'care' | 'exams' | 'inbox' | 'overview' | 'flow'
 type CareView = 'notes' | 'vaccinations'
 
 type CustomerDraft = Omit<Customer, 'id'>
@@ -147,6 +148,7 @@ function App() {
   const addLabel = tab === 'customers' ? 'customer' : tab === 'pets' ? 'pet' : tab === 'appointments' ? 'appointment' : careView === 'notes' ? 'note' : 'vaccination'
   const page = {
     overview: { title: 'Practice overview', subtitle: 'Your clinic activity and quick access to daily workflows.', section: 'Work queue' },
+    flow: { title: 'Patient flow', subtitle: 'Track check-in, exam room occupancy, waiting patients and checkout.', section: 'Clinic tracking board' },
     customers: { title: 'Client directory', subtitle: 'Manage client contact details and connected patients.', section: 'All clients' },
     pets: { title: 'Patient directory', subtitle: 'Find patient profiles, species, breeds and linked owners.', section: 'All patients' },
     appointments: { title: 'Appointment schedule', subtitle: 'Coordinate visits and track appointment status.', section: 'Scheduled visits' },
@@ -167,6 +169,7 @@ function App() {
           <TabButton active={tab === 'customers'} label="Clients" count={customers.length} onClick={() => switchTab('customers')} />
           <TabButton active={tab === 'pets'} label="Patients" count={pets.length} onClick={() => switchTab('pets')} />
           <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
+          <TabButton active={tab === 'flow'} label="Patient flow" onClick={() => switchTab('flow')} />
           <TabButton active={tab === 'care'} label="Clinical care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
           <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
           <TabButton active={tab === 'inbox'} label="Team inbox" onClick={() => switchTab('inbox')} />
@@ -192,7 +195,7 @@ function App() {
           <section className="workspace">
             <div className="workspace-head"><div><p className="eyebrow">RECORDS</p><h2>{page.section}</h2></div></div>
 
-          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && <div className="tool-row">
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && tab !== 'flow' && <div className="tool-row">
             <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
             <button className="primary add-button" onClick={openNew}>＋ Add {addLabel}</button>
           </div>}
@@ -203,9 +206,10 @@ function App() {
 
           {tab === 'exams' && <ExamsPanel pets={pets} />}
           {tab === 'inbox' && <TeamInboxPreview />}
+          {tab === 'flow' && <PatientFlowPreview />}
           {tab === 'overview' && <OverviewPanel appointments={appointments} connected={dataStatus === 'ready'} onNavigate={switchTab} />}
 
-          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && tab !== 'flow' && showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
             {tab === 'customers' && <CustomerFields value={customerForm} onChange={setCustomerForm} />}
             {tab === 'pets' && <PetFields value={petForm} customers={customers} onChange={setPetForm} />}
             {tab === 'appointments' && <AppointmentFields value={appointmentForm} pets={pets} onChange={setAppointmentForm} />}
@@ -215,7 +219,7 @@ function App() {
             <div className="form-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="primary" disabled={(tab === 'pets' && !customers.length) || (tab !== 'customers' && tab !== 'pets' && !pets.length)}>{editingId ? 'Save changes' : `Add ${addLabel}`}</button></div>
           </RecordForm>}
 
-          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && (loading ? <LoadingState /> : <div className="results" aria-live="polite">
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && tab !== 'flow' && (loading ? <LoadingState /> : <div className="results" aria-live="polite">
             {query && <p className="result-count">{resultCount(tab, careView, filteredCustomers, filteredPets, filteredAppointments, filteredNotes, filteredVaccinations)} results for “{search}”</p>}
             {tab === 'customers' && <CustomerGrid items={filteredCustomers} petCount={petCount} onEdit={editCustomer} onDelete={(item) => void remove('customers', item.id, `${item.firstName} ${item.lastName}`)} onAdd={openNew} search={search} />}
             {tab === 'pets' && <PetGrid items={filteredPets} onEdit={editPet} onDelete={(item) => void remove('pets', item.id, item.name)} onAdd={openNew} search={search} />}
@@ -246,7 +250,7 @@ function RecordForm({ title, onClose, onSubmit, children }: { title: [string, st
 }
 
 function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
-  return <button className={active ? 'active' : ''} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{{ Overview: '▦', Clients: '▤', Patients: '♡', Schedule: '▦', 'Clinical care': '✚', Exams: '▧', 'Team inbox': '✉' }[label] || '•'}</span><span className="nav-label">{label}</span>{count !== undefined && <b>{count}</b>}</button>
+  return <button className={active ? 'active' : ''} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{{ Overview: '▦', Clients: '▤', Patients: '♡', Schedule: '▦', 'Clinical care': '✚', Exams: '▧', 'Team inbox': '✉', 'Patient flow': '⇄' }[label] || '•'}</span><span className="nav-label">{label}</span>{count !== undefined && <b>{count}</b>}</button>
 }
 
 function SummaryStat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
@@ -301,6 +305,7 @@ function OverviewPanel({ appointments, connected, onNavigate }: { appointments: 
       <button onClick={() => onNavigate('customers')}>Client directory <span>›</span></button>
       <button onClick={() => onNavigate('pets')}>Patient directory <span>›</span></button>
       <button onClick={() => onNavigate('appointments')}>Scheduling desk <span>›</span></button>
+      <button onClick={() => onNavigate('flow')}>Patient flow <span>›</span></button>
       <button onClick={() => onNavigate('inbox')}>Team inbox <span>›</span></button>
     </div></section>
   </div>
