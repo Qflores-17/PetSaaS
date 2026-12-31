@@ -35,7 +35,7 @@ These features are under development and have not been merged into the main demo
 
 ## Veterinary EMR workspace (frontend development)
 
-A separate frontend design branch, `frontend/dashboard-refresh` (local checkpoint `a5d8ccc`), reworks the interface around veterinary practice workflows:
+The [frontend design branch](https://github.com/Qflores-17/PetSaaS/tree/frontend/dashboard-refresh) reworks the interface around veterinary practice workflows:
 
 - Clinical workspace with a persistent navigation sidebar and dedicated practice overview
 - Client and patient directories, care history, and structured examination forms
