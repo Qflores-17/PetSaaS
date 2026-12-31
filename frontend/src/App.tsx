@@ -3,13 +3,14 @@ import './App.css'
 import { API, request } from './api'
 import ExamsPanel from './ExamsPanel'
 import ProviderSchedulePreview from './ProviderSchedulePreview'
+import TeamInboxPreview from './TeamInboxPreview'
 
 export type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
 export type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
 type Appointment = { id: number; pet: Pet; service: string; scheduledAt: string; status: string; notes: string }
 type MedicalNote = { id: number; pet: Pet; title: string; description: string; recordedAt: string }
 type Vaccination = { id: number; pet: Pet; vaccineName: string; administeredDate: string; dueDate: string; status: string }
-type Tab = 'customers' | 'pets' | 'appointments' | 'care' | 'exams'
+type Tab = 'customers' | 'pets' | 'appointments' | 'care' | 'exams' | 'inbox' | 'overview'
 type CareView = 'notes' | 'vaccinations'
 
 type CustomerDraft = Omit<Customer, 'id'>
@@ -38,7 +39,7 @@ function prettyStatus(value: string) {
 }
 
 function App() {
-  const [tab, setTab] = useState<Tab>('customers')
+  const [tab, setTab] = useState<Tab>('overview')
   const [careView, setCareView] = useState<CareView>('vaccinations')
   const [customers, setCustomers] = useState<Customer[]>([])
   const [pets, setPets] = useState<Pet[]>([])
@@ -145,26 +146,30 @@ function App() {
 
   const addLabel = tab === 'customers' ? 'customer' : tab === 'pets' ? 'pet' : tab === 'appointments' ? 'appointment' : careView === 'notes' ? 'note' : 'vaccination'
   const page = {
+    overview: { title: 'Practice overview', subtitle: 'Your clinic activity and quick access to daily workflows.', section: 'Work queue' },
     customers: { title: 'Client directory', subtitle: 'Manage client contact details and connected patients.', section: 'All clients' },
     pets: { title: 'Patient directory', subtitle: 'Find patient profiles, species, breeds and linked owners.', section: 'All patients' },
     appointments: { title: 'Appointment schedule', subtitle: 'Coordinate visits and track appointment status.', section: 'Scheduled visits' },
     care: { title: 'Clinical care', subtitle: 'Review vaccination history, reminders and medical notes.', section: 'Care records' },
     exams: { title: 'Exam documentation', subtitle: 'Complete structured examination templates for your patients.', section: 'Patient exam workspace' },
+    inbox: { title: 'Team inbox', subtitle: 'Coordinate care and communicate with your clinic team.', section: 'Internal clinic messages' },
   }[tab]
   const searchLabel = `Search ${tab === 'care' ? careView : tab}`
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#top" aria-label="PetSaaS home"><span className="brand-mark">P</span><span>PetSaaS<small>Veterinary EMR</small></span></a>
+        <a className="brand" href="#top" aria-label="PetSaaS home" onClick={() => switchTab('overview')}><span className="brand-mark">P</span><span>PetSaaS<small>Veterinary EMR</small></span></a>
         <div className="sidebar-context"><span className="context-mark">+</span><div><strong>Practice workspace</strong><small>Clinical records</small></div></div>
         <p className="nav-caption">WORKSPACE</p>
         <nav className="tabs" aria-label="Practice workspace">
+          <TabButton active={tab === 'overview'} label="Overview" onClick={() => switchTab('overview')} />
           <TabButton active={tab === 'customers'} label="Clients" count={customers.length} onClick={() => switchTab('customers')} />
           <TabButton active={tab === 'pets'} label="Patients" count={pets.length} onClick={() => switchTab('pets')} />
           <TabButton active={tab === 'appointments'} label="Schedule" count={appointments.length} onClick={() => switchTab('appointments')} />
           <TabButton active={tab === 'care'} label="Clinical care" count={medicalNotes.length + vaccinations.length} onClick={() => switchTab('care')} />
           <TabButton active={tab === 'exams'} label="Exams" onClick={() => switchTab('exams')} />
+          <TabButton active={tab === 'inbox'} label="Team inbox" onClick={() => switchTab('inbox')} />
         </nav>
         <div className="sidebar-bottom"><strong>Practice management</strong><small>Development workspace</small></div>
       </aside>
@@ -177,17 +182,17 @@ function App() {
           <section className="hero-copy">
             <div className="page-intro"><p className="eyebrow">VETERINARY PRACTICE</p><h1>{page.title}</h1><p className="subtitle">{page.subtitle}</p></div>
             <div className="today-label">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
-            <div className="summary-stack">
-              <SummaryStat value={customers.length} label="Clients" tone="slate" />
-              <SummaryStat value={pets.length} label="Patients" tone="green" />
-              <SummaryStat value={upcomingCount} label="Upcoming visits" tone="sand" />
-              <SummaryStat value={reminderCount} label="Care due soon" tone="coral" />
-            </div>
+            {tab === 'overview' && <div className="summary-stack">
+              <SummaryStat value={dataStatus === 'ready' ? customers.length : '–'} label="Clients" tone="slate" />
+              <SummaryStat value={dataStatus === 'ready' ? pets.length : '–'} label="Patients" tone="green" />
+              <SummaryStat value={dataStatus === 'ready' ? upcomingCount : '–'} label="Upcoming visits" tone="sand" />
+              <SummaryStat value={dataStatus === 'ready' ? reminderCount : '–'} label="Care due soon" tone="coral" />
+            </div>}
           </section>
           <section className="workspace">
             <div className="workspace-head"><div><p className="eyebrow">RECORDS</p><h2>{page.section}</h2></div></div>
 
-          {tab !== 'exams' && <div className="tool-row">
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && <div className="tool-row">
             <label className="search-box"><span>⌕</span><input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={(event) => setSearch(event.target.value)} />{search && <button onClick={() => setSearch('')} aria-label="Clear search">×</button>}</label>
             <button className="primary add-button" onClick={openNew}>＋ Add {addLabel}</button>
           </div>}
@@ -197,8 +202,10 @@ function App() {
           {notice && <div className="notice">✓ {notice}</div>}
 
           {tab === 'exams' && <ExamsPanel pets={pets} />}
+          {tab === 'inbox' && <TeamInboxPreview />}
+          {tab === 'overview' && <OverviewPanel appointments={appointments} connected={dataStatus === 'ready'} onNavigate={switchTab} />}
 
-          {tab !== 'exams' && showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && showForm && <RecordForm title={formTitle(tab, careView, Boolean(editingId))} onClose={() => setShowForm(false)} onSubmit={submitForm}>
             {tab === 'customers' && <CustomerFields value={customerForm} onChange={setCustomerForm} />}
             {tab === 'pets' && <PetFields value={petForm} customers={customers} onChange={setPetForm} />}
             {tab === 'appointments' && <AppointmentFields value={appointmentForm} pets={pets} onChange={setAppointmentForm} />}
@@ -208,14 +215,14 @@ function App() {
             <div className="form-actions"><button type="button" className="secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="primary" disabled={(tab === 'pets' && !customers.length) || (tab !== 'customers' && tab !== 'pets' && !pets.length)}>{editingId ? 'Save changes' : `Add ${addLabel}`}</button></div>
           </RecordForm>}
 
-          {loading ? <LoadingState /> : <div className="results" aria-live="polite">
+          {tab !== 'exams' && tab !== 'inbox' && tab !== 'overview' && (loading ? <LoadingState /> : <div className="results" aria-live="polite">
             {query && <p className="result-count">{resultCount(tab, careView, filteredCustomers, filteredPets, filteredAppointments, filteredNotes, filteredVaccinations)} results for “{search}”</p>}
             {tab === 'customers' && <CustomerGrid items={filteredCustomers} petCount={petCount} onEdit={editCustomer} onDelete={(item) => void remove('customers', item.id, `${item.firstName} ${item.lastName}`)} onAdd={openNew} search={search} />}
             {tab === 'pets' && <PetGrid items={filteredPets} onEdit={editPet} onDelete={(item) => void remove('pets', item.id, item.name)} onAdd={openNew} search={search} />}
             {tab === 'appointments' && <AppointmentList items={filteredAppointments} onEdit={editAppointment} onDelete={(item) => void remove('appointments', item.id, item.service)} onAdd={openNew} search={search} />}
             {tab === 'care' && careView === 'notes' && <NoteList items={filteredNotes} onEdit={editNote} onDelete={(item) => void remove('medical-notes', item.id, item.title)} onAdd={openNew} search={search} />}
             {tab === 'care' && careView === 'vaccinations' && <VaccinationList items={filteredVaccinations} onEdit={editVaccination} onDelete={(item) => void remove('vaccinations', item.id, item.vaccineName)} onAdd={openNew} search={search} />}
-          </div>}
+          </div>)}
         </section>
       </main>
         <footer className="page-footer">PetSaaS · Veterinary practice workspace</footer>
@@ -239,10 +246,10 @@ function RecordForm({ title, onClose, onSubmit, children }: { title: [string, st
 }
 
 function TabButton({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
-  return <button className={active ? 'active' : ''} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{{ Clients: '▤', Patients: '♡', Schedule: '▦', 'Clinical care': '✚', Exams: '▧' }[label] || '•'}</span><span className="nav-label">{label}</span>{count !== undefined && <b>{count}</b>}</button>
+  return <button className={active ? 'active' : ''} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon" aria-hidden="true">{{ Overview: '▦', Clients: '▤', Patients: '♡', Schedule: '▦', 'Clinical care': '✚', Exams: '▧', 'Team inbox': '✉' }[label] || '•'}</span><span className="nav-label">{label}</span>{count !== undefined && <b>{count}</b>}</button>
 }
 
-function SummaryStat({ value, label, tone }: { value: number; label: string; tone: string }) {
+function SummaryStat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
   return <div className={`summary-stat ${tone}`}><strong>{value}</strong><span>{label}</span></div>
 }
 
@@ -282,6 +289,21 @@ function CustomerGrid({ items, petCount, onEdit, onDelete, onAdd, search }: { it
 function PetGrid({ items, onEdit, onDelete, onAdd, search }: { items: Pet[]; onEdit: (item: Pet) => void; onDelete: (item: Pet) => void; onAdd: () => void; search: string }) {
   if (!items.length) return <EmptyState title={search ? 'No pets found' : 'No pets yet'} description={search ? 'Try another pet, breed, species, or owner.' : 'Add your first pet and connect them to their owner.'} onAdd={search ? undefined : onAdd} label="Add a pet" icon="♥" />
   return <div className="card-grid">{items.map((item) => <article className="record-card" key={item.id}><div className="card-top"><div className="avatar pet-avatar">{item.species?.slice(0, 1).toUpperCase() || 'P'}</div><CardActions editLabel={`Edit ${item.name}`} deleteLabel={`Delete ${item.name}`} onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} /></div><div className="pet-heading"><h2>{item.name}</h2><span>{item.species}</span></div><p>{item.breed || 'Breed not specified'}</p><p>{item.dateOfBirth ? `Born ${formatDate(item.dateOfBirth)}` : 'Birth date not specified'}</p><footer><span>●</span> {item.customer.firstName} {item.customer.lastName}</footer></article>)}</div>
+}
+
+function OverviewPanel({ appointments, connected, onNavigate }: { appointments: Appointment[]; connected: boolean; onNavigate: (tab: Tab) => void }) {
+  const upcoming = appointments.filter(item => item.status === 'SCHEDULED' && new Date(item.scheduledAt) >= new Date()).sort((a,b) => a.scheduledAt.localeCompare(b.scheduledAt)).slice(0, 4)
+  return <div className="overview-grid">
+    <section className="overview-panel"><div className="overview-panel-head"><h3>Upcoming visits</h3><button className="secondary" onClick={() => onNavigate('appointments')}>Open schedule</button></div>
+      {!connected ? <p>Connect to the data service to see your real appointments.</p> : upcoming.length ? upcoming.map(item => <button className="overview-visit" key={item.id} onClick={() => onNavigate('appointments')}><div><strong>{item.pet.name}</strong><small>{item.service}</small></div><span>{formatDate(item.scheduledAt, true)}</span></button>) : <p>No upcoming visits scheduled.</p>}
+    </section>
+    <section className="overview-panel"><h3>Quick access</h3><div className="overview-links">
+      <button onClick={() => onNavigate('customers')}>Client directory <span>›</span></button>
+      <button onClick={() => onNavigate('pets')}>Patient directory <span>›</span></button>
+      <button onClick={() => onNavigate('appointments')}>Scheduling desk <span>›</span></button>
+      <button onClick={() => onNavigate('inbox')}>Team inbox <span>›</span></button>
+    </div></section>
+  </div>
 }
 
 function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Appointment[]; onEdit: (item: Appointment) => void; onDelete: (item: Appointment) => void; onAdd: () => void; search: string }) {
