@@ -27,13 +27,14 @@ The [security feature branch](https://github.com/Qflores-17/PetSaaS/tree/securit
 - Spring Security authentication and authorization
 - Receptionist, veterinarian, and clinic administrator roles
 - Database-backed staff accounts with hashed passwords
-- Clinic-specific access controls for customers, pets, and appointments
-- Server-side validation of record ownership and pet-to-customer assignments
+- Clinic-specific access controls for customers, pets, appointments, medical notes, vaccinations, exam templates, and exam records
+- Server-side validation of record ownership, pet-to-customer assignments, and exam patient, appointment, template, and answer-field relationships
+- Protection of historical exams by preventing edits or deletion of referenced templates
 - Double-booking protection and database uniqueness constraints
 - CSRF protection and deny-by-default endpoint authorization
-- **44 passing automated backend tests**, verified locally on an isolated test database
+- **80 passing automated backend tests**, verified locally on an isolated test database
 
-These features are under development and have not been merged into the main demo. Clinical records, migration and account provisioning, and secure frontend login remain in progress.
+These features are under development and have not been merged into the main demo. PostgreSQL schema migrations, secure account provisioning, frontend login, and integration remain in progress. The isolated test database verifies access boundaries across two fictional clinics; production database migration and validation are still required.
 
 ## Veterinary EMR workspace (frontend development)
 
@@ -101,6 +102,8 @@ PostgreSQL
 | Appointments | `/api/appointments` |
 | Medical notes | `/api/medical-notes` |
 | Vaccinations | `/api/vaccinations` |
+| Exam templates (feature branch) | `/api/exam-templates` |
+| Exam records (feature branch) | `/api/exam-records` |
 
 Pet-associated resources support optional filtering by `?petId=`. Pets support filtering by `?customerId=`.
 
@@ -152,7 +155,7 @@ GitHub Actions runs frontend and backend checks on pushes and pull requests.
 - [x] Appointment scheduling and care records
 - [x] Staff authentication and role-based authorization (feature branch)
 - [x] Clinic isolation for customers, pets, and appointments (feature branch)
-- [ ] Clinic isolation for remaining clinical records and exam templates
+- [x] Clinic isolation for remaining clinical records and exam templates (feature branch)
 - [ ] PostgreSQL schema migrations and staff account provisioning
 - [x] Clinical workspace redesign and scheduling views (frontend design branch)
 - [x] Provider scheduling, Team Inbox, and Patient Flow previews (fictional data)
