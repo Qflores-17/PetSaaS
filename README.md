@@ -22,7 +22,7 @@ PetSaaS is a full-stack veterinary practice management prototype designed to bri
 
 PetSaaS is being developed toward a multi-clinic architecture, where staff permissions and clinic ownership determine which records a user can access.
 
-The [security feature branch](https://github.com/Qflores-17/PetSaaS/tree/security/clinic-isolation) currently includes:
+The [database migration feature branch](https://github.com/Qflores-17/PetSaaS/tree/security/db-migrations) builds on the [clinic isolation branch](https://github.com/Qflores-17/PetSaaS/tree/security/clinic-isolation) and currently includes:
 
 - Spring Security authentication and authorization
 - Receptionist, veterinarian, and clinic administrator roles
@@ -32,9 +32,21 @@ The [security feature branch](https://github.com/Qflores-17/PetSaaS/tree/securit
 - Protection of historical exams by preventing edits or deletion of referenced templates
 - Double-booking protection and database uniqueness constraints
 - CSRF protection and deny-by-default endpoint authorization
-- **80 passing automated backend tests**, verified locally on an isolated test database
+- Versioned Flyway migrations for PostgreSQL, with a guard against assigning existing records to an unknown clinic
+- Local sandbox staff provisioning with password hashing and transactional account creation
+- **81 passing automated backend tests**, including an embedded HTTP server regression test
 
-These features are under development and have not been merged into the main demo. PostgreSQL schema migrations, secure account provisioning, frontend login, and integration remain in progress. The isolated test database verifies access boundaries across two fictional clinics; production database migration and validation are still required.
+### PostgreSQL and two-clinic security verification
+
+Validated on December 31, 2026 using isolated PostgreSQL databases and fictional records:
+
+- Fresh schema creation and upgrade of an empty legacy schema succeeded; a populated legacy schema was rejected and rolled back without assigning records automatically.
+- Two clinics and three staff accounts were provisioned with encoded passwords. Each receptionist could retrieve only their own clinic's customers.
+- Live HTTP requests confirmed `200` for permitted access, `401` for anonymous access, `403` for forbidden roles or direct error-route access, and `404` for a customer belonging to another clinic.
+
+See the [migration and provisioning notes](https://github.com/Qflores-17/PetSaaS/blob/security/db-migrations/docs/security-db-migrations.md) and [verified feature checkpoint](https://github.com/Qflores-17/PetSaaS/commit/ae001380b9a65047545b671f2bb4b0e92b676610).
+
+These features have not been merged into the main demo. The original database was untouched. Production migration of existing records requires an explicit clinic ownership mapping; production staff administration, secure React login, and integrated frontend testing remain future work.
 
 ## Veterinary EMR workspace (frontend development)
 
@@ -88,6 +100,7 @@ PostgreSQL
 | Data access | Spring Data JPA, Hibernate |
 | Database | PostgreSQL |
 | Security | Spring Security (feature branch) |
+| Schema migrations | Flyway, PostgreSQL (feature branch) |
 | Testing | JUnit, Mockito, MockMvc, H2 (feature branch) |
 | CI/CD | GitHub Actions |
 | Deployment | Docker, Render Blueprint |
@@ -132,7 +145,7 @@ API health check: [http://localhost:8080/api/health](http://localhost:8080/api/h
 
 Database configuration can be overridden with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD`. Never commit real credentials.
 
-Use fictional records for the demo. The security feature branch requires a separate database migration before running against an existing database.
+Use fictional records for the demo. The migration feature branch uses opt-in Flyway migrations and schema validation in isolated development databases. Do not run migrations against existing records until an explicit clinic ownership mapping is approved.
 
 ## Testing
 
@@ -156,13 +169,13 @@ GitHub Actions runs frontend and backend checks on pushes and pull requests.
 - [x] Staff authentication and role-based authorization (feature branch)
 - [x] Clinic isolation for customers, pets, and appointments (feature branch)
 - [x] Clinic isolation for remaining clinical records and exam templates (feature branch)
-- [ ] PostgreSQL schema migrations and staff account provisioning
+- [x] PostgreSQL schema migrations and sandbox staff account provisioning (feature branch)
 - [x] Clinical workspace redesign and scheduling views (frontend design branch)
 - [x] Provider scheduling, Team Inbox, and Patient Flow previews (fictional data)
 - [ ] Provider availability, appointment duration, room assignments, and internal messaging APIs
 - [ ] Secure React login and role-aware navigation
 - [ ] Frontend dependency security review
-- [ ] Two-clinic demonstration with fictional data
+- [ ] Integrated two-clinic frontend demonstration with fictional data (backend API isolation verified)
 - [ ] Production readiness and deployment
 
 ## Demo deployment
