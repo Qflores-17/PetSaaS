@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import './App.css'
 import { API, request } from './api'
 import ExamsPanel from './ExamsPanel'
+import ProviderSchedulePreview from './ProviderSchedulePreview'
 
 export type Customer = { id: number; firstName: string; lastName: string; email: string; phone: string }
 export type Pet = { id: number; name: string; species: string; breed: string; dateOfBirth: string; customer: Customer }
@@ -284,7 +285,7 @@ function PetGrid({ items, onEdit, onDelete, onAdd, search }: { items: Pet[]; onE
 }
 
 function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Appointment[]; onEdit: (item: Appointment) => void; onDelete: (item: Appointment) => void; onAdd: () => void; search: string }) {
-  const [mode, setMode] = useState<'day' | 'week' | 'list'>('day')
+  const [mode, setMode] = useState<'day' | 'week' | 'list' | 'providers'>('day')
   const [selected, setSelected] = useState(() => new Date())
   const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   const offsetDay = (date: Date, offset: number) => { const next = new Date(date); next.setDate(next.getDate() + offset); return next }
@@ -301,7 +302,7 @@ function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Ap
       <div><p className="eyebrow">SCHEDULING DESK</p><h3>{mode === 'list' ? 'All appointments' : rangeLabel}</h3></div>
       <div className="schedule-tools">
         <div className="schedule-view" role="group" aria-label="Schedule view">
-          {(['day', 'week', 'list'] as const).map(view => <button key={view} aria-pressed={mode === view} className={mode === view ? 'active' : ''} onClick={() => setMode(view)}>{view === 'list' ? 'All' : view === 'day' ? 'Day' : 'Week'}</button>)}
+          {(['day', 'week', 'list', 'providers'] as const).map(view => <button key={view} aria-pressed={mode === view} className={mode === view ? 'active' : ''} onClick={() => setMode(view)}>{view === 'list' ? 'All' : view === 'day' ? 'Day' : view === 'week' ? 'Week' : 'Providers'}</button>)}
         </div>
         {mode !== 'list' && <div className="schedule-date-controls">
           <button onClick={() => setSelected(previous => offsetDay(previous, mode === 'week' ? -7 : -1))} aria-label="Previous period">‹</button>
@@ -311,7 +312,7 @@ function AppointmentList({ items, onEdit, onDelete, onAdd, search }: { items: Ap
         </div>}
       </div>
     </div>
-    {mode === 'week' ? <div className="schedule-week">
+    {mode === 'providers' ? <ProviderSchedulePreview /> : mode === 'week' ? <div className="schedule-week">
       {weekDays.map(date => <div key={dayKey(date)} className={`week-day ${dayKey(date) === dayKey(new Date()) ? 'current-day' : ''}`}>
         <div className="day-heading"><span>{date.toLocaleDateString(undefined, { weekday: 'short' })}</span><strong>{date.getDate()}</strong></div>
         {appointmentsFor(date).length === 0 && <span className="week-empty">No visits</span>}
